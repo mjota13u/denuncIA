@@ -1,0 +1,1447 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>denuncIA — Mapa ciudadano de Bogotá</title>
+<meta name="description" content="Reporte daños de infraestructura y fallas de servicios públicos en Bogotá. Sus vecinos confirman y el caso escala a la entidad responsable.">
+<meta property="og:title" content="denuncIA — Mapa ciudadano de Bogotá">
+<meta property="og:description" content="Reporte daños y fallas de servicios públicos. Si sus vecinos confirman, el caso escala.">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --negro:#0A0A0A; --tinta:#171717; --g700:#404040; --g500:#737373;
+  --g400:#A3A3A3; --g300:#D4D4D4; --g200:#E5E5E5; --sup:#F5F5F5;
+  --fondo:#FAFAFA; --blanco:#FFFFFF;
+  --amarillo:#F5D547; --amarillo-b:#E0C13C; --rojo:#C81E1E;
+  --r-card:16px; --r-btn:12px;
+  --sombra:0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.06);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{
+  font-family:Inter,system-ui,-apple-system,sans-serif;
+  background:var(--fondo); color:var(--negro);
+  font-size:15px; line-height:1.5; overflow:hidden;
+}
+button{font-family:inherit;font-size:inherit;cursor:pointer;border:0;background:none;color:inherit}
+
+/* ── Encabezado ─────────────────────────────────────────── */
+header{
+  position:absolute; top:0; left:0; right:0; z-index:600;
+  padding:14px 16px 12px; background:var(--blanco);
+  border-bottom:1px solid var(--g200);
+}
+.marca{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1}
+.marca i{font-style:normal;color:var(--amarillo)}
+.lema{font-size:12px;color:var(--g500);margin-top:3px}
+
+/* ── Indicadores ────────────────────────────────────────── */
+.kpis{display:flex;gap:8px;margin-top:12px;overflow-x:auto;scrollbar-width:none}
+.kpis::-webkit-scrollbar{display:none}
+.kpi{
+  flex:1 0 auto; min-width:82px; background:var(--sup);
+  border-radius:var(--r-btn); padding:8px 10px;
+}
+.kpi b{display:block;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15}
+.kpi span{font-size:10.5px;color:var(--g500);font-weight:500}
+
+/* ── Filtros ────────────────────────────────────────────── */
+.filtros{
+  position:absolute; left:0; right:0; z-index:600;
+  padding:10px 16px; display:flex; gap:6px; overflow-x:auto;
+  scrollbar-width:none; background:linear-gradient(var(--blanco) 60%,transparent);
+}
+.filtros::-webkit-scrollbar{display:none}
+.chip{
+  flex:0 0 auto; display:flex; align-items:center; gap:6px;
+  padding:7px 13px; border-radius:999px; background:var(--blanco);
+  border:1px solid var(--g300); font-size:13px; font-weight:500;
+  white-space:nowrap; transition:.12s;
+}
+.chip svg{width:14px;height:14px;stroke:var(--g700);fill:none;stroke-width:1.7}
+.chip.on{background:var(--tinta);color:var(--blanco);border-color:var(--tinta)}
+.chip.on svg{stroke:var(--blanco)}
+
+/* ── Mapa ───────────────────────────────────────────────── */
+#mapa{position:absolute;inset:0;z-index:1;background:#EDEDED}
+.leaflet-control-attribution{font-size:9px;background:rgba(255,255,255,.75)}
+.pin{display:grid;place-items:center;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.22)}
+.pin svg{fill:none;stroke-width:2}
+
+/* ── Panel de reportes ──────────────────────────────────── */
+.panel{
+  position:absolute; left:0; right:0; bottom:0; z-index:650;
+  background:var(--blanco); border-top:1px solid var(--g200);
+  border-radius:18px 18px 0 0; box-shadow:0 -4px 22px rgba(0,0,0,.09);
+  transition:transform .26s cubic-bezier(.3,.9,.3,1);
+  padding-bottom:env(safe-area-inset-bottom);
+}
+.panel-tope{
+  display:flex; align-items:center; gap:10px;
+  padding:12px 16px 10px; cursor:pointer;
+}
+.panel-tope .tot{font-size:13.5px;font-weight:600;flex:0 0 auto}
+.tabs{display:flex;gap:4px;margin-left:auto;flex:0 0 auto}
+.tab{
+  padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;
+  color:var(--g500);background:var(--sup);
+}
+.tab.on{background:var(--tinta);color:var(--blanco)}
+.chev{width:16px;height:16px;stroke:var(--g500);fill:none;stroke-width:2;transition:.24s;flex:0 0 auto}
+.panel.abierto .chev{transform:rotate(180deg)}
+.panel-lista{max-height:0;overflow-y:auto;transition:max-height .26s}
+.panel.abierto .panel-lista{max-height:44dvh}
+.panel.abierto ~ .fab{bottom:calc(44dvh + 72px + env(safe-area-inset-bottom))}
+.fila{
+  display:flex;align-items:center;gap:11px;padding:11px 16px;
+  border-top:1px solid var(--g200); cursor:pointer;
+}
+.fila:active{background:var(--sup)}
+.fila .ico{
+  width:30px;height:30px;flex:0 0 auto;border-radius:50%;
+  display:grid;place-items:center;
+}
+.fila .ico svg{width:15px;height:15px;fill:none;stroke-width:2}
+.fila .txt{flex:1;min-width:0}
+.fila .txt b{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fila .txt span{font-size:11.5px;color:var(--g500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.fila .num{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;flex:0 0 auto}
+.fila .num small{display:block;font-size:9.5px;font-weight:500;color:var(--g500)}
+.grupo-fecha{
+  padding:8px 16px 4px;font-size:10.5px;font-weight:700;letter-spacing:1.2;
+  color:var(--g500);background:var(--fondo);border-top:1px solid var(--g200);
+}
+
+/* ── Botón flotante ─────────────────────────────────────── */
+.fab{
+  position:absolute; right:16px; bottom:calc(72px + env(safe-area-inset-bottom));
+  z-index:700; transition:bottom .26s cubic-bezier(.3,.9,.3,1); display:flex; align-items:center; gap:9px;
+  background:var(--amarillo); color:var(--negro); font-weight:600;
+  padding:15px 22px; border-radius:999px;
+  box-shadow:0 4px 14px rgba(0,0,0,.16);
+}
+.fab svg{width:19px;height:19px;stroke:var(--negro);fill:none;stroke-width:2}
+
+/* ── Hojas deslizantes ──────────────────────────────────── */
+.velo{position:fixed;inset:0;background:rgba(10,10,10,.35);z-index:900;opacity:0;pointer-events:none;transition:.2s}
+.velo.on{opacity:1;pointer-events:auto}
+.hoja{
+  position:fixed; left:0; right:0; bottom:0; z-index:1000;
+  background:var(--blanco); border-radius:20px 20px 0 0;
+  box-shadow:0 -6px 30px rgba(0,0,0,.14);
+  transform:translateY(102%); transition:transform .26s cubic-bezier(.3,.9,.3,1);
+  max-height:88dvh; display:flex; flex-direction:column;
+  padding-bottom:env(safe-area-inset-bottom);
+}
+.hoja.on{transform:translateY(0)}
+.hoja-cabeza{
+  position:relative; flex:0 0 auto; padding:10px 0 6px;
+  touch-action:none; cursor:grab;
+}
+.asa{width:38px;height:4px;background:var(--g300);border-radius:2px;margin:0 auto}
+.cerrar-x{
+  position:absolute; right:12px; top:6px; width:34px; height:34px;
+  border-radius:50%; background:var(--sup); display:grid; place-items:center;
+}
+.cerrar-x svg{width:16px;height:16px;stroke:var(--g700);fill:none;stroke-width:2.2}
+.cerrar-x:active{background:var(--g200)}
+.hoja.arrastrando{transition:none}
+.hoja-cuerpo{padding:8px 18px 22px;overflow-y:auto}
+
+/* ── Ficha del caso ─────────────────────────────────────── */
+.insignias{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.ins{font-size:11px;font-weight:600;padding:4px 9px;border-radius:999px;background:var(--sup);color:var(--g700)}
+.ins.crit{background:var(--rojo);color:#fff}
+.ins.esc{background:var(--tinta);color:#fff}
+h2.titulo{font-size:20px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em}
+.dir{font-size:13.5px;color:var(--g500);margin-bottom:14px}
+.desc{font-size:14px;background:var(--sup);border-radius:var(--r-card);padding:12px 14px;margin-bottom:14px}
+.nota-serv{font-size:13px;color:var(--g500);background:var(--sup);border-radius:var(--r-card);padding:12px 14px;margin-bottom:14px;border-left:3px solid var(--g300)}
+.datos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
+.dato{background:var(--sup);border-radius:var(--r-btn);padding:10px 12px}
+.dato b{display:block;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.dato span{font-size:11px;color:var(--g500)}
+.barra{height:8px;background:var(--g200);border-radius:4px;overflow:hidden;margin:6px 0 8px}
+.barra i{display:block;height:100%;background:var(--tinta);border-radius:4px;transition:width .5s}
+.barra i.full{background:var(--rojo)}
+.prog-txt{font-size:12.5px;color:var(--g500);margin-bottom:16px}
+.btn{
+  display:block;width:100%;text-align:center;padding:17px;border-radius:var(--r-btn);
+  font-weight:600;font-size:15.5px;
+}
+.btn-1{background:var(--amarillo);color:var(--negro)}
+.btn-1:disabled{background:var(--sup);color:var(--g400);cursor:default}
+.btn-2{background:var(--blanco);border:1px solid var(--g300);margin-top:8px}
+.exito{background:var(--sup);border-radius:var(--r-card);padding:14px;text-align:center;font-size:14px;font-weight:600;margin-bottom:10px}
+
+/* ── Bloque legal ───────────────────────────────────────── */
+.legal{
+  border:1.5px solid var(--tinta); border-radius:var(--r-card);
+  padding:14px; margin-bottom:14px;
+}
+.legal.listo{border-color:var(--amarillo-b);background:#FEFBEF}
+.legal h4{margin:0 0 4px;font-size:14px;font-weight:600}
+.legal p{margin:0 0 10px;font-size:12.8px;color:var(--g500);line-height:1.5}
+.legal p b{color:var(--negro)}
+.legal .paso-min{display:flex;gap:8px;font-size:12.5px;color:var(--g500);margin-bottom:7px;line-height:1.45}
+.legal .paso-min i{flex:0 0 auto;width:17px;height:17px;border-radius:50%;background:var(--g300);
+  color:var(--negro);font-style:normal;font-size:10px;font-weight:700;display:grid;place-items:center;margin-top:1px}
+.legal .paso-min.ok i{background:var(--tinta);color:#fff}
+.btn-doc{width:100%;padding:14px;border-radius:var(--r-btn);font-weight:600;font-size:14.5px;
+  background:var(--amarillo);color:var(--negro);margin-top:4px}
+
+/* ── Documento ──────────────────────────────────────────── */
+.doc-tope{display:flex;gap:8px;margin-bottom:14px}
+.doc-tope button{flex:1;padding:12px;border-radius:var(--r-btn);font-weight:600;font-size:13.5px;
+  background:var(--sup);border:1px solid var(--g300)}
+.doc-tope button.pri{background:var(--amarillo);border-color:var(--amarillo-b)}
+.doc-txt{
+  background:var(--blanco);border:1px solid var(--g200);border-radius:var(--r-card);
+  padding:18px;font-size:12.5px;line-height:1.65;white-space:pre-wrap;
+  font-family:ui-serif,Georgia,serif;max-height:52dvh;overflow-y:auto;
+}
+.doc-aviso{font-size:11.5px;color:var(--g500);line-height:1.5;margin-top:12px;
+  background:var(--sup);border-radius:var(--r-btn);padding:11px 13px}
+.aviso a, .aviso input{font-size:12px}
+.aviso input{width:100%;margin-top:6px;padding:8px 10px;border-radius:8px;border:0;
+  background:rgba(255,255,255,.15);color:#fff;font-family:inherit}
+
+/* ── Chat ───────────────────────────────────────────────── */
+#chat .hoja-cuerpo{padding:8px 0 0;display:flex;flex-direction:column;height:78dvh}
+.chat-tope{padding:0 18px 12px;border-bottom:1px solid var(--g200)}
+.chat-tope b{font-size:16px;font-weight:600}
+.chat-tope p{margin:2px 0 0;font-size:12.5px;color:var(--g500)}
+.msgs{flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:84%;padding:11px 14px;border-radius:16px;font-size:14.5px;white-space:pre-wrap;line-height:1.45}
+.msg.bot{background:var(--blanco);border:1px solid var(--g200);align-self:flex-start;border-bottom-left-radius:5px}
+.msg.yo{background:var(--sup);align-self:flex-end;border-bottom-right-radius:5px}
+.msg b{font-weight:600}
+.msg em{font-style:normal;color:var(--g500)}
+.puntos{display:flex;gap:4px;align-self:flex-start;padding:13px 15px;background:var(--blanco);border:1px solid var(--g200);border-radius:16px;border-bottom-left-radius:5px}
+.puntos i{width:6px;height:6px;border-radius:50%;background:var(--g400);animation:sal 1.2s infinite}
+.puntos i:nth-child(2){animation-delay:.16s}.puntos i:nth-child(3){animation-delay:.32s}
+@keyframes sal{0%,60%,100%{opacity:.3}30%{opacity:1}}
+.tarjeta-caso{
+  align-self:flex-start;max-width:84%;background:var(--blanco);
+  border:1.5px solid var(--tinta);border-radius:16px;padding:14px;
+}
+.tarjeta-caso .rad{font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--g500)}
+.tarjeta-caso h4{margin:3px 0 2px;font-size:15.5px;font-weight:600}
+.tarjeta-caso p{margin:0 0 11px;font-size:12.5px;color:var(--g500)}
+.tarjeta-caso button{width:100%;padding:11px;border-radius:10px;font-weight:600;font-size:13.5px}
+.tc-1{background:var(--amarillo);color:var(--negro)}
+.tc-2{background:var(--sup);margin-top:6px}
+.ruta{
+  align-self:flex-start;max-width:92%;background:var(--sup);
+  border-radius:16px;padding:14px 15px;
+}
+.ruta h5{margin:0 0 11px;font-size:12px;font-weight:700;letter-spacing:1.1;color:var(--g500);text-transform:uppercase}
+.paso{display:flex;gap:11px;margin-bottom:11px}
+.paso:last-child{margin-bottom:0}
+.paso i{
+  flex:0 0 auto;width:21px;height:21px;border-radius:50%;background:var(--tinta);
+  color:#fff;font-style:normal;font-size:11px;font-weight:700;
+  display:grid;place-items:center;margin-top:1px;
+}
+.paso b{display:block;font-size:13px;font-weight:600;margin-bottom:1px}
+.paso span{display:block;font-size:12.5px;color:var(--g500);line-height:1.45}
+.paso span b{display:inline;font-size:inherit;color:var(--negro)}
+.rapidas{display:flex;gap:6px;flex-wrap:wrap;padding:0 18px 8px}
+.rapida{padding:8px 14px;border:1px solid var(--g300);border-radius:999px;font-size:13px;background:var(--blanco);font-weight:500}
+.entrada{
+  display:flex;gap:8px;align-items:center;padding:12px 16px;
+  padding-bottom:calc(12px + env(safe-area-inset-bottom));
+  border-top:1px solid var(--g200);background:var(--blanco);
+}
+.entrada input{
+  flex:1;border:1px solid var(--g300);border-radius:999px;padding:13px 17px;
+  font-size:15px;font-family:inherit;outline:none;background:var(--blanco);
+}
+.entrada input:focus{border-color:var(--g500)}
+.enviar{width:46px;height:46px;flex:0 0 auto;border-radius:50%;background:var(--amarillo);display:grid;place-items:center}
+.enviar svg{width:19px;height:19px;stroke:var(--negro);fill:none;stroke-width:2.2}
+
+/* ── Aviso de modo ──────────────────────────────────────── */
+.aviso{
+  position:absolute;left:16px;right:16px;z-index:700;
+  background:var(--tinta);color:#fff;border-radius:var(--r-btn);
+  padding:10px 14px;font-size:12.5px;display:none;
+}
+.aviso.on{display:block}
+.aviso b{color:var(--amarillo)}
+
+@media(min-width:820px){
+  /* La barra lateral ocupa su franja: el encabezado y los filtros se recortan
+     para no quedar por debajo de ella. */
+  header, .filtros{right:360px}
+  .aviso{right:376px}
+  .panel{left:auto;right:0;top:0;bottom:0;width:360px;border-radius:0;
+         border-left:1px solid var(--g200);border-top:0;box-shadow:none;
+         display:flex;flex-direction:column;padding-top:96px}
+  .panel-lista{max-height:none;flex:1}
+  .panel.abierto .panel-lista{max-height:none}
+  .chev{display:none}
+  .fab{right:392px}
+  .panel.abierto ~ .fab{bottom:calc(20px + env(safe-area-inset-bottom))}
+  .hoja{left:50%;transform:translate(-50%,calc(100% + 48px));width:520px;border-radius:20px;bottom:24px;max-height:86dvh}
+  .hoja.on{transform:translate(-50%,0)}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="marca">denunc<i>IA</i></div>
+  <div class="lema">Daños de infraestructura y servicios públicos en Bogotá</div>
+  <div class="kpis" id="kpis"></div>
+</header>
+
+<div class="filtros" id="filtros"></div>
+<div class="aviso" id="aviso"></div>
+<div id="mapa"></div>
+
+<section class="panel" id="panel">
+  <div class="panel-tope" id="panel-tope">
+    <span class="tot" id="panel-tot"></span>
+    <div class="tabs">
+      <button class="tab on" data-t="cat">Categorías</button>
+      <button class="tab" data-t="fecha">Recientes</button>
+    </div>
+    <svg class="chev" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>
+  </div>
+  <div class="panel-lista" id="panel-lista"></div>
+</section>
+
+<button class="fab" id="fab">
+  <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 0 1 4 11.5a8.4 8.4 0 0 1 8.5-8.4h.5a8.4 8.4 0 0 1 8 8.4z"/></svg>
+  Reportar
+</button>
+
+<div class="velo" id="velo"></div>
+
+<section class="hoja" id="ficha">
+  <div class="hoja-cabeza"><div class="asa"></div><button class="cerrar-x" aria-label="Cerrar"><svg viewBox="0 0 24 24" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="hoja-cuerpo" id="ficha-cuerpo"></div>
+</section>
+
+<section class="hoja" id="doc">
+  <div class="hoja-cabeza"><div class="asa"></div><button class="cerrar-x" aria-label="Cerrar"><svg viewBox="0 0 24 24" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="hoja-cuerpo" id="doc-cuerpo"></div>
+</section>
+
+<section class="hoja" id="chat">
+  <div class="hoja-cabeza"><div class="asa"></div><button class="cerrar-x" aria-label="Cerrar"><svg viewBox="0 0 24 24" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="hoja-cuerpo">
+    <div class="chat-tope">
+      <b>Reportar un daño</b>
+      <p>Cuéntenos qué está pasando. Puede escribirlo con sus palabras.</p>
+    </div>
+    <div class="msgs" id="msgs"></div>
+    <div class="rapidas" id="rapidas"></div>
+    <form class="entrada" id="forma">
+      <input id="txt" placeholder="Escriba aquí…" autocomplete="off">
+      <button class="enviar" type="submit" aria-label="Enviar">
+        <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+      </button>
+    </form>
+  </div>
+</section>
+
+<script src="vendor/leaflet.js"></script>
+<script>
+/* ════════════════════════════════════════════════════════════
+   CONFIGURACIÓN — pegue aquí sus dos valores de Supabase.
+   Mientras estén vacíos, la aplicación funciona en modo local:
+   se ve igual, pero los reportes solo existen en este navegador.
+   ════════════════════════════════════════════════════════════ */
+const SUPABASE_URL  = '';
+const SUPABASE_ANON  = '';
+
+const REMOTO = Boolean(SUPABASE_URL && SUPABASE_ANON);
+
+/* El cliente de Supabase se carga solo si hay configuración. Así el modo local
+   funciona sin conexión y sin servidor — se puede abrir el archivo y ya. */
+let db = null, CONECTADO = false;
+
+function cargarSupabase(){
+  return new Promise(res => {
+    if (!REMOTO) return res(false);
+    const t = document.createElement('script');
+    t.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+    t.onload  = () => res(true);
+    t.onerror = () => { console.warn('No se pudo cargar Supabase; se sigue en modo local.'); res(false); };
+    document.head.appendChild(t);
+  });
+}
+
+/* ── Huella del dispositivo (antifraude mínimo) ───────────── */
+const HUELLA = (() => {
+  const k = 'denuncia_huella';
+  let h = null;
+  try { h = localStorage.getItem(k); } catch (_) {}
+  if (!h) {
+    h = 'h' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    try { localStorage.setItem(k, h); } catch (_) {}
+  }
+  return h;
+})();
+
+/* ── Catálogo ─────────────────────────────────────────────── */
+const IC = {
+  gota:'<path d="M12 2.7S5.5 10 5.5 14.2a6.5 6.5 0 0 0 13 0C18.5 10 12 2.7 12 2.7z"/>',
+  vaso:'<path d="M6 3h12l-1.4 17.2a1 1 0 0 1-1 .8H8.4a1 1 0 0 1-1-.8L6 3z"/><path d="M6.6 10h10.8"/>',
+  rayo:'<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/><path d="M3 3l18 18"/>',
+  cono:'<path d="M9.4 3.6h5.2L19 20.4H5L9.4 3.6z"/><path d="M7.5 12h9M6.3 16.4h11.4"/>',
+  hueco:'<ellipse cx="12" cy="13" rx="8" ry="5.4"/><ellipse cx="12" cy="12" rx="3.6" ry="2.3"/>',
+  bombillo:'<path d="M9 18h6M10 21.5h4"/><path d="M12 2.6a6.4 6.4 0 0 0-3.7 11.6c.6.5 1 1.2 1 2h5.4c0-.8.4-1.5 1-2A6.4 6.4 0 0 0 12 2.6z"/>',
+  basura:'<path d="M3.5 6.5h17M9 6.5V4h6v2.5M5.5 6.5l1 14h11l1-14"/>',
+  anden:'<path d="M3 17h18M3 21h18M6 3v9M12 3v9M18 3v9"/>',
+  arbol:'<path d="M12 2.5 5.5 12h4L4.5 20h15L14.5 12h4L12 2.5z"/><path d="M12 20v2"/>'
+};
+const CAT = {
+  agua_dano:        {n:'Fuga de acueducto',     e:'el Acueducto de Bogotá', i:IC.gota,     u:5,  f:'dano_visible',        sla:'24 horas', ev:'foto'},
+  agua_servicio:    {n:'Falla del agua',        e:'el Acueducto de Bogotá', i:IC.vaso,     u:10, f:'interrupcion_servicio', sla:'24 horas', ev:'ninguna'},
+  energia_servicio: {n:'Corte de energía',      e:'Enel',                   i:IC.rayo,     u:10, f:'interrupcion_servicio', sla:'12 horas', ev:'ninguna'},
+  semaforo:         {n:'Semáforo dañado',       e:'la Secretaría de Movilidad', i:IC.cono, u:5,  f:'dano_visible',        sla:'48 horas', ev:'video'},
+  bache:            {n:'Hueco en la vía',       e:'la UMV',                 i:IC.hueco,    u:10, f:'dano_visible',        sla:'10 días', ev:'foto'},
+  alumbrado:        {n:'Alumbrado público',     e:'Enel',                   i:IC.bombillo, u:10, f:'dano_visible',        sla:'5 días', ev:'foto'},
+  basuras:          {n:'Residuos y basuras',    e:'la UAESP',               i:IC.basura,   u:15, f:'dano_visible',        sla:'72 horas', ev:'foto'},
+  anden:            {n:'Andén y espacio público', e:'el IDU',               i:IC.anden,    u:15, f:'dano_visible',        sla:'15 días', ev:'foto'},
+  arbol:            {n:'Riesgo por arbolado',   e:'el Jardín Botánico',     i:IC.arbol,    u:5,  f:'dano_visible',        sla:'7 días', ev:'foto'}
+};
+/* En español "a el" y "de el" se contraen. Sin esto el bot escribe
+   "entra a el Acueducto", que suena a traducción automática. */
+const aEnt = e => e.startsWith('el ') ? 'al ' + e.slice(3) : 'a ' + e;
+const deEnt = e => e.startsWith('el ') ? 'del ' + e.slice(3) : 'de ' + e;
+
+const PRIO = {
+  baja:   {bg:'#E5E5E5', ic:'#404040'},
+  media:  {bg:'#A3A3A3', ic:'#0A0A0A'},
+  alta:   {bg:'#171717', ic:'#FFFFFF'},
+  critica:{bg:'#C81E1E', ic:'#FFFFFF'}
+};
+const LOCS = {
+  usaquen:[4.7050,-74.0300], chapinero:[4.6486,-74.0628], 'santa fe':[4.6100,-74.0700],
+  'san cristobal':[4.5600,-74.0900], usme:[4.5100,-74.1100], bosa:[4.6180,-74.1900],
+  kennedy:[4.6280,-74.1500], fontibon:[4.6780,-74.1450], engativa:[4.7050,-74.1100],
+  suba:[4.7400,-74.0836], 'barrios unidos':[4.6690,-74.0730], teusaquillo:[4.6320,-74.0830],
+  'puente aranda':[4.6180,-74.1050], 'ciudad bolivar':[4.5650,-74.1600],
+  'rafael uribe':[4.5750,-74.1180], tunjuelito:[4.5720,-74.1420], candelaria:[4.5960,-74.0740]
+};
+
+/* ── Clasificador (respaldo determinista, sin servidor) ───── */
+const CLAVES = {
+  agua_dano:['tubo','tuberia','tubería','fuga','chorro','acueducto','alcantarilla','inundacion','inundación','se reventó','reventado','brote'],
+  agua_servicio:['sin agua','no hay agua','no tengo agua','agua sucia','agua turbia','no llega el agua','presion','presión','intermitente el agua','sin servicio de agua'],
+  energia_servicio:['sin luz','se fue la luz','no hay luz','se me fue la luz','corte de energia','corte de energía','sin energia','sin energía','se va la luz'],
+  semaforo:['semaforo','semáforo','intermitente','parpadea','no funciona el semaforo','cruce'],
+  bache:['bache','hueco','huecos','crater','cráter','pavimento','asfalto','via destruida','vía destruida','malla vial','huequero'],
+  alumbrado:['poste','luminaria','alumbrado','bombillo','oscuro','oscura','oscuridad','sin iluminacion','sin iluminación','lampara','lámpara'],
+  basuras:['basura','basuras','escombros','residuos','ratas','olor','mugre','punto critico','punto crítico','reciclaje'],
+  anden:['anden','andén','acera','baldosa','rampa','ciclorruta','espacio publico','espacio público','puente peatonal'],
+  arbol:['arbol','árbol','rama','ramas','raiz','raíz','tala','poda','se va a caer']
+};
+const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+function clasificar(t){
+  const x = norm(t); let mejor = null, alto = 0;
+  for (const [c, ks] of Object.entries(CLAVES)){
+    let p = 0;
+    for (const k of ks) if (x.includes(norm(k))) p += 1 + norm(k).length/22;
+    if (p > alto){ alto = p; mejor = c; }
+  }
+  return alto > 0 ? mejor : null;
+}
+function localidadDe(t){
+  const x = norm(t);
+  for (const l of Object.keys(LOCS)) if (x.includes(norm(l))) return l;
+  return null;
+}
+/* Avenidas que la gente nombra sin decir "avenida". Sin esto, "la 63 con
+   caracas" no se reconoce como dirección, que es como se habla de verdad. */
+const AVES = ['caracas','suba','boyaca','boyacá','68','80','30','nqs','americas','américas',
+              'primero de mayo','ciudad de cali','esperanza','eldorado','el dorado','villavicencio',
+              'septima','séptima','circunvalar','autopista norte','autopista sur','jimenez','jiménez'];
+
+function direccionDe(t){
+  const via = /((?:calle|cll|cl|carrera|cra|kra|kr|diagonal|dg|transversal|tv|avenida|av)\.?\s*\d+[a-zA-Z]?(?:\s*(?:sur|este|bis))?)\s*(?:con|#|con la|x)?\s*((?:calle|cll|cl|carrera|cra|kra|kr)?\.?\s*\d+[a-zA-Z]?(?:\s*(?:sur|este))?)?/i;
+  let m = t.match(via);
+  if (m) return m[0].replace(/\s+/g,' ').trim();
+
+  // "la 63 con caracas", "63 con la caracas"
+  const x = norm(t);
+  m = t.match(/\b(\d{1,3}[a-zA-Z]?)\s*(?:con|x)\s*(?:la\s+)?([a-zA-ZÁÉÍÓÚáéíóúñÑ0-9]+)/i);
+  if (m && (AVES.includes(norm(m[2])) || /^\d/.test(m[2]))) return m[0].replace(/\s+/g,' ').trim();
+
+  for (const a of AVES) if (x.includes(norm(a))) {
+    const n = t.match(new RegExp('(\\d{1,3}[a-zA-Z]?)[^\\d]{0,14}' + a.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'i'));
+    return n ? n[0].replace(/\s+/g,' ').trim() : a;
+  }
+  return null;
+}
+
+/* Si el ciudadano responde algo que no parece un lugar, no lo damos por
+   bueno: una dirección inventada manda la cuadrilla a otro barrio. */
+function pareceUbicacion(t){
+  const x = norm(t).trim();
+  if (x.length < 4) return false;
+  if (/^(s[ií]|no|ok|listo|dale|claro|correcto|bien|gracias|ya)\b/.test(x)) return false;
+  if (/\d/.test(x)) return true;
+  if (localidadDe(t)) return true;
+  if (AVES.some(a => x.includes(norm(a)))) return true;
+  return x.split(/\s+/).length >= 2;
+}
+function duracionDe(t){
+  const m = t.match(/(\d+\s*(?:hora|horas|dia|día|dias|días|semana|semanas|mes|meses|año|años))/i);
+  return m ? m[0] : null;
+}
+function prioridadDe(cat, dur, txt){
+  const base = {semaforo:.9, agua_dano:.85, arbol:.72, agua_servicio:.75,
+                energia_servicio:.72, bache:.66, alumbrado:.58, anden:.5, basuras:.44}[cat] || .5;
+  const x = norm(txt);
+  let agr = 0;
+  for (const a of ['nino','niño','colegio','escuela','hospital','accidente','se cayo','se cayó','herido','adulto mayor','familia','no he podido trabajar'])
+    if (x.includes(norm(a))) agr += .06;
+  if (dur && /mes|año/i.test(dur)) agr += .08;
+  const s = Math.round(100 * Math.min(1, base*.72 + agr));
+  return {score:s, nivel: s>=78?'critica' : s>=55?'alta' : s>=32?'media':'baja'};
+}
+
+/* ── Capa de datos ────────────────────────────────────────── */
+let CASOS = [];
+let MIS = new Set();
+
+const SEMILLA = [
+ ["semaforo","Semáforo tapado por un árbol","El semáforo no se ve por las ramas, los carros se lo pasan.","Cl 5 Sur con Cra 12","Antonio Nariño",4.58836,-74.08651,null,"escalado",88,"critica",31,"3 días",30],
+ ["arbol","Árbol caído sin retirar","El árbol se cayó hace días y sigue bloqueando el paso.","Cra 15 con Cl 65","Chapinero",4.6644,-74.05695,null,"en_gestion",70,"alta",37,"4 meses",30],
+ ["semaforo","Semáforo apagado en cruce grande","El semáforo está apagado, en hora pico es un caos y nadie regula.","Cra 2B con Cl 12","La Candelaria",4.59665,-74.06867,null,"escalado",84,"critica",26,"1 mes",2],
+ ["alumbrado","Parque sin iluminación","El parque queda totalmente oscuro, los niños no pueden quedarse.","Cl 73C con Cra 23","Barrios Unidos",4.66944,-74.09087,null,"escalado",53,"media",11,"4 meses",14],
+ ["semaforo","Semáforo tapado por un árbol","El semáforo no se ve por las ramas, los carros se lo pasan.","Cl 23 con Cra 36","Puente Aranda",4.61527,-74.10248,null,"escalado",74,"alta",11,"3 días",80],
+ ["bache","Vía sin pavimentar","La buseta ya no entra al barrio por el estado de la vía.","Cl 69 con Cra 4","Chapinero",4.6587,-74.07505,null,"validando",60,"alta",6,"2 meses",44],
+ ["anden","Baldosas sueltas","Baldosas sueltas en todo el andén, ya se cayeron dos personas.","Cra 27A con Cl 51 Sur","Ciudad Bolívar",4.54802,-74.14616,null,"validando",65,"alta",0,"4 meses",100],
+ ["agua_dano","Agua corriendo por la calle","El agua lleva días corriendo calle abajo y se está desperdiciando toda.","Cra 60B con Cl 39","Kennedy",4.61978,-74.13964,null,"validando",72,"alta",2,"2 semanas",100],
+ ["anden","Rampa destruida","La rampa de acceso está rota, es imposible pasar con coche o silla.","Cra 30 con Cl 37","Teusaquillo",4.61933,-74.07968,null,"validando",61,"alta",5,"4 meses",22],
+ ["agua_dano","Tubo roto en la esquina","Se reventó un tubo y la calle lleva días inundada.","Cra 17B con Cl 13 Sur","Antonio Nariño",4.59636,-74.10425,null,"validando",73,"alta",3,"1 mes",9],
+ ["alumbrado","Luminarias intermitentes","Las luces prenden y apagan toda la noche, la cuadra queda a oscuras.","Cl 79 Sur con Cra 41","Ciudad Bolívar",4.55798,-74.17233,null,"escalado",48,"media",43,"5 horas",22],
+ ["bache","Hueco frente al colegio","Hay un hueco justo en la entrada del colegio y los niños pasan por ahí.","Cl 29 con Cra 6","Santa Fe",4.60699,-74.07954,null,"en_gestion",55,"alta",37,"3 horas",30],
+ ["arbol","Rama a punto de caer","Rama gigante colgando encima del andén por donde pasa la gente.","Cl 2C con Cra 5","La Candelaria",4.59906,-74.0579,null,"cerrado_verificado",72,"alta",1,"1 mes",170],
+ ["basuras","Punto crítico de escombros","Punto crítico de escombros y basura, el olor es insoportable y hay ratas.","Cl 64C Sur con Cra 14","Usme",4.49556,-74.10825,null,"validando",55,"alta",13,"3 horas",22],
+ ["bache","Hundimiento en la calzada","La calzada se hundió y los carros se están dañando.","Cra 41 con Cl 50 Sur","Tunjuelito",4.55549,-74.13583,null,"validando",65,"alta",2,"3 semanas",2],
+ ["anden","Rampa destruida","La rampa de acceso está rota, es imposible pasar con coche o silla.","Cra 2 con Cl 8","La Candelaria",4.59398,-74.06114,null,"validando",45,"media",2,"5 horas",2],
+ ["energia_servicio","Sector sin energía","Toda la cuadra lleva sin luz desde anoche y no dan información.","Sector Tunjuelito","Tunjuelito",4.58548,-74.14702,550,"escalado",67,"alta",13,"2 días",44],
+ ["basuras","Escombros en el andén","Dejaron escombros de una obra y no los ha recogido nadie.","Cl 2 con Cra 34","Puente Aranda",4.60775,-74.10763,null,"en_gestion",43,"media",52,"3 días",44],
+ ["alumbrado","Cuadra sin alumbrado","Cuadra completa sin luz hace semanas, ya han atracado a vecinos.","Cl 54B Sur con Cra 72","Bosa",4.61632,-74.19854,null,"en_gestion",53,"media",37,"3 días",300],
+ ["alumbrado","Cuadra sin alumbrado","Cuadra completa sin luz hace semanas, ya han atracado a vecinos.","Cl 18 con Cra 96","Fontibón Centro",4.68006,-74.15732,null,"cerrado_verificado",61,"alta",52,"2 semanas",100],
+ ["alumbrado","Parque sin iluminación","El parque queda totalmente oscuro, los niños no pueden quedarse.","Cra 107 con Cl 30","Fontibón",4.68809,-74.12661,null,"escalado",45,"media",43,"5 horas",420],
+ ["alumbrado","Cuadra sin alumbrado","Cuadra completa sin luz hace semanas, ya han atracado a vecinos.","Cra 80B con Cl 75 Sur","Bosa",4.62667,-74.18868,null,"escalado",48,"media",16,"3 horas",30],
+ ["alumbrado","Luminarias intermitentes","Las luces prenden y apagan toda la noche, la cuadra queda a oscuras.","Cra 15B con Cl 33","Santa Fe",4.62471,-74.06155,null,"en_gestion",55,"alta",74,"2 días",420],
+ ["basuras","Escombros en el andén","Dejaron escombros de una obra y no los ha recogido nadie.","Cra 39B con Cl 30 Sur","Rafael Uribe",4.58014,-74.12921,null,"escalado",38,"media",19,"5 horas",44],
+ ["alumbrado","Poste apagado hace semanas","El poste de la esquina lleva semanas apagado y nadie viene.","Cl 104 con Cra 6","Usaquén",4.70516,-74.04759,null,"en_gestion",64,"alta",31,"2 semanas",300],
+ ["arbol","Rama a punto de caer","Rama gigante colgando encima del andén por donde pasa la gente.","Cl 95 con Cra 38","Barrios Unidos",4.668,-74.05401,null,"escalado",80,"critica",31,"2 meses",420],
+ ["agua_servicio","Sin agua en todo el sector","Llevamos sin una gota de agua y nadie de la empresa ha dado razón.","Sector Bosa","Bosa",4.6116,-74.19451,650,"validando",63,"alta",4,"4 meses",44],
+ ["agua_servicio","Agua turbia e intermitente","El agua sale sucia y el servicio se va varias veces al día.","Sector Tunjuelito","Tunjuelito",4.56898,-74.15666,750,"validando",54,"media",1,"3 horas",220],
+ ["arbol","Árbol inclinado sobre la vía","Árbol enorme inclinado sobre la vía, con la lluvia se va a caer.","Cl 15 con Cra 8","La Candelaria",4.5957,-74.06674,null,"escalado",64,"alta",19,"5 horas",420],
+ ["arbol","Árbol inclinado sobre la vía","Árbol enorme inclinado sobre la vía, con la lluvia se va a caer.","Cl 78 con Cra 40","Barrios Unidos",4.65851,-74.06852,null,"cerrado_verificado",72,"alta",0,"1 semana",22],
+ ["basuras","Basuras cerca del colegio","Las basuras se acumulan justo donde pasan los niños del colegio.","Cl 20C con Cra 129","Fontibón",4.66457,-74.13623,null,"en_gestion",53,"media",37,"5 horas",80],
+ ["alumbrado","Parque sin iluminación","El parque queda totalmente oscuro, los niños no pueden quedarse.","Cra 16 con Cl 7 Sur","Antonio Nariño",4.59101,-74.08665,null,"escalado",48,"media",74,"4 meses",22],
+ ["agua_dano","Tubo roto en la esquina","Se reventó un tubo y la calle lleva días inundada.","Cl 26C Sur con Cra 1","San Cristóbal",4.57323,-74.10396,null,"escalado",72,"alta",22,"5 horas",80],
+ ["bache","Hundimiento en la calzada","La calzada se hundió y los carros se están dañando.","Cra 64C con Cl 31","Kennedy",4.6342,-74.13437,null,"escalado",68,"alta",74,"2 semanas",14],
+ ["bache","Hueco profundo en la vía","Hueco enorme, ya se cayó un motociclista. Es un cráter, no un bache.","Cra 10 con Cl 186","Usaquén",4.71391,-74.02569,null,"validando",51,"media",5,"4 meses",600],
+ ["bache","Hueco profundo en la vía","Hueco enorme, ya se cayó un motociclista. Es un cráter, no un bache.","Cra 1 con Cl 11","La Candelaria",4.58357,-74.06712,null,"escalado",57,"alta",26,"5 horas",14],
+ ["bache","Vía destruida","La vía está destruida, son varios huecos seguidos en la calzada.","Cl 6 con Cra 100","Kennedy",4.62487,-74.15534,null,"escalado",75,"alta",61,"2 semanas",220],
+ ["anden","Baldosas sueltas","Baldosas sueltas en todo el andén, ya se cayeron dos personas.","Cl 6A con Cra 9","La Candelaria",4.59615,-74.05566,null,"validando",63,"alta",5,"1 semana",80],
+ ["anden","Baldosas sueltas","Baldosas sueltas en todo el andén, ya se cayeron dos personas.","Cra 21 con Cl 57 Sur","Ciudad Bolívar",4.5618,-74.15154,null,"cerrado_verificado",45,"media",3,"5 horas",130],
+ ["alumbrado","Poste apagado hace semanas","El poste de la esquina lleva semanas apagado y nadie viene.","Cra 47A con Cl 114","Suba",4.73035,-74.08717,null,"escalado",53,"media",31,"2 días",9],
+ ["energia_servicio","Cortes repetidos de luz","La luz se va todos los días varias veces, ya se dañaron electrodomésticos.","Sector San Cristóbal","San Cristóbal",4.55173,-74.09374,650,"validando",71,"alta",0,"3 horas",44],
+ ["alumbrado","Luminarias intermitentes","Las luces prenden y apagan toda la noche, la cuadra queda a oscuras.","Cra 22C con Cl 84","Barrios Unidos",4.68488,-74.07042,null,"validando",66,"alta",2,"5 horas",420],
+ ["agua_dano","Agua corriendo por la calle","El agua lleva días corriendo calle abajo y se está desperdiciando toda.","Cl 17B con Cra 48","Puente Aranda",4.63398,-74.09148,null,"escalado",74,"alta",31,"2 meses",5],
+ ["semaforo","Semáforo peatonal no funciona","El semáforo peatonal no cambia, la gente cruza a las carreras.","Cl 84 con Cra 68","Engativá",4.71056,-74.10059,null,"cerrado_verificado",87,"critica",52,"3 horas",2],
+ ["basuras","Punto crítico de escombros","Punto crítico de escombros y basura, el olor es insoportable y hay ratas.","Cl 25A con Cra 45","Puente Aranda",4.62078,-74.09652,null,"validando",55,"alta",8,"2 semanas",9],
+ ["bache","Hueco profundo en la vía","Hueco enorme, ya se cayó un motociclista. Es un cráter, no un bache.","Cl 14 con Cra 29","Los Mártires",4.61987,-74.08154,null,"validando",76,"alta",8,"1 mes",22],
+ ["bache","Hueco profundo en la vía","Hueco enorme, ya se cayó un motociclista. Es un cráter, no un bache.","Cra 83B con Cl 50","Kennedy",4.62313,-74.16312,null,"en_gestion",51,"media",22,"2 semanas",420],
+ ["arbol","Árbol con raíces expuestas","El árbol tiene las raíces al aire y se mueve con el viento.","Cra 19B con Cl 104 Sur","Usme",4.51797,-74.11994,null,"en_gestion",75,"alta",61,"5 horas",100],
+ ["agua_servicio","Sin agua en todo el sector","Llevamos sin una gota de agua y nadie de la empresa ha dado razón.","Sector Kennedy","Kennedy",4.63661,-74.16179,450,"validando",80,"critica",1,"3 días",44],
+ ["alumbrado","Luminarias intermitentes","Las luces prenden y apagan toda la noche, la cuadra queda a oscuras.","Cra 105 con Cl 83","Engativá",4.68891,-74.12755,null,"validando",43,"media",2,"3 días",80],
+ ["semaforo","Semáforo peatonal no funciona","El semáforo peatonal no cambia, la gente cruza a las carreras.","Cl 48 Sur con Cra 39","Tunjuelito",4.56216,-74.14794,null,"escalado",88,"critica",26,"2 días",9],
+ ["agua_dano","Tubo roto en la esquina","Se reventó un tubo y la calle lleva días inundada.","Cl 45 con Cra 20","Teusaquillo",4.63722,-74.06441,null,"escalado",77,"alta",5,"2 semanas",100],
+ ["arbol","Árbol caído sin retirar","El árbol se cayó hace días y sigue bloqueando el paso.","Cra 10 con Cl 6","Santa Fe",4.61218,-74.07058,null,"validando",76,"alta",0,"1 mes",100],
+ ["basuras","Escombros en el andén","Dejaron escombros de una obra y no los ha recogido nadie.","Cra 32A con Cl 54 Sur","Tunjuelito",4.56462,-74.15557,null,"validando",42,"media",3,"2 semanas",130],
+ ["arbol","Árbol caído sin retirar","El árbol se cayó hace días y sigue bloqueando el paso.","Cl 149C con Cra 69","Suba",4.7338,-74.08742,null,"cerrado_verificado",54,"media",16,"2 meses",60],
+ ["agua_servicio","Presión muy baja","El agua no sube a los tanques, en los pisos altos no llega nada.","Sector Teusaquillo","Teusaquillo",4.63338,-74.07022,450,"en_gestion",59,"alta",26,"4 meses",30],
+ ["alumbrado","Cuadra sin alumbrado","Cuadra completa sin luz hace semanas, ya han atracado a vecinos.","Cl 24 con Cra 18","Los Mártires",4.6065,-74.08744,null,"escalado",43,"media",43,"3 horas",300],
+ ["basuras","Punto crítico de escombros","Punto crítico de escombros y basura, el olor es insoportable y hay ratas.","Cl 22A con Cra 13","Santa Fe",4.61456,-74.08353,null,"escalado",53,"media",31,"3 semanas",60],
+ ["basuras","Basuras cerca del colegio","Las basuras se acumulan justo donde pasan los niños del colegio.","Cra 18 con Cl 100 Sur","Usme",4.50959,-74.09842,null,"escalado",43,"media",16,"5 horas",5],
+ ["bache","Hueco frente al colegio","Hay un hueco justo en la entrada del colegio y los niños pasan por ahí.","Cl 6C con Cra 25","Los Mártires",4.61214,-74.07851,null,"validando",74,"alta",8,"3 semanas",300],
+ ["alumbrado","Luminarias intermitentes","Las luces prenden y apagan toda la noche, la cuadra queda a oscuras.","Cra 41 con Cl 2","Puente Aranda",4.61899,-74.11359,null,"validando",51,"media",3,"3 horas",600],
+ ["semaforo","Semáforo tapado por un árbol","El semáforo no se ve por las ramas, los carros se lo pasan.","Cra 8A con Cl 156","Usaquén",4.71892,-74.04762,null,"escalado",70,"alta",6,"5 horas",44],
+ ["agua_dano","Agua corriendo por la calle","El agua lleva días corriendo calle abajo y se está desperdiciando toda.","Cra 114 con Cl 65","Engativá",4.69387,-74.10021,null,"escalado",86,"critica",31,"1 semana",600],
+ ["semaforo","Semáforo tapado por un árbol","El semáforo no se ve por las ramas, los carros se lo pasan.","Cra 125 con Cl 26","Fontibón",4.66269,-74.12799,null,"validando",88,"critica",1,"3 semanas",80],
+ ["semaforo","Semáforo tapado por un árbol","El semáforo no se ve por las ramas, los carros se lo pasan.","Cl 16B con Cra 104","Fontibón",4.68161,-74.15802,null,"escalado",69,"alta",37,"2 días",130],
+ ["agua_servicio","Desabastecimiento de agua","No tenemos agua hace días, nos toca comprarla y recogerla en baldes.","Sector Bosa","Bosa",4.60795,-74.17418,450,"validando",56,"alta",9,"2 días",22],
+ ["semaforo","Semáforo intermitente","El semáforo lleva días parpadeando y ya hubo un choque.","Cra 24 con Cl 26 Sur","Rafael Uribe",4.59049,-74.11471,null,"escalado",65,"alta",6,"2 meses",100],
+ ["bache","Vía sin pavimentar","La buseta ya no entra al barrio por el estado de la vía.","Cra 12A con Cl 12 Sur","Antonio Nariño",4.59087,-74.11301,null,"validando",56,"alta",2,"1 semana",130],
+ ["bache","Hueco profundo en la vía","Hueco enorme, ya se cayó un motociclista. Es un cráter, no un bache.","Cra 15 con Cl 109 Sur","Usme",4.5157,-74.10332,null,"escalado",47,"media",19,"5 horas",420],
+ ["bache","Hundimiento en la calzada","La calzada se hundió y los carros se están dañando.","Cl 47 con Cra 67","Kennedy",4.61617,-74.14514,null,"en_gestion",76,"alta",19,"2 meses",100],
+ ["basuras","Escombros en el andén","Dejaron escombros de una obra y no los ha recogido nadie.","Cl 122B con Cra 68","Suba",4.74214,-74.0751,null,"validando",56,"alta",2,"2 semanas",420],
+ ["agua_dano","Fuga de acueducto en la vía","Hay un tubo roto y el agua sale a chorro, ya se llevó parte del andén.","Cl 14 con Cra 62","Puente Aranda",4.62946,-74.10148,null,"escalado",67,"alta",5,"5 horas",14],
+ ["agua_dano","Tubo roto en la esquina","Se reventó un tubo y la calle lleva días inundada.","Cra 98 con Cl 34","Kennedy",4.63892,-74.15433,null,"en_gestion",79,"critica",19,"2 semanas",300],
+ ["bache","Hueco frente al colegio","Hay un hueco justo en la entrada del colegio y los niños pasan por ahí.","Cra 104 con Cl 70","Engativá",4.69442,-74.11734,null,"validando",64,"alta",6,"1 mes",14],
+ ["alumbrado","Poste apagado hace semanas","El poste de la esquina lleva semanas apagado y nadie viene.","Cra 32B con Cl 7 Sur","Antonio Nariño",4.59164,-74.1056,null,"validando",58,"alta",6,"2 meses",22],
+ ["agua_servicio","Agua turbia e intermitente","El agua sale sucia y el servicio se va varias veces al día.","Sector Usaquén","Usaquén",4.7144,-74.04382,650,"escalado",74,"alta",13,"1 mes",300],
+ ["semaforo","Semáforo tapado por un árbol","El semáforo no se ve por las ramas, los carros se lo pasan.","Cra 4 con Cl 1 Sur","San Cristóbal",4.5761,-74.10385,null,"escalado",81,"critica",9,"4 meses",9],
+ ["alumbrado","Parque sin iluminación","El parque queda totalmente oscuro, los niños no pueden quedarse.","Cl 33A con Cra 34","Teusaquillo",4.64078,-74.0882,null,"validando",59,"alta",2,"2 días",30],
+ ["anden","Andén levantado","El andén está levantado y quien usa bastón o silla no puede pasar.","Cl 17 con Cra 100","Fontibón Centro",4.66239,-74.15234,null,"validando",51,"media",3,"3 horas",22],
+ ["alumbrado","Poste apagado hace semanas","El poste de la esquina lleva semanas apagado y nadie viene.","Cra 10B con Cl 13","La Candelaria",4.58082,-74.06321,null,"en_gestion",70,"alta",61,"2 días",220],
+ ["anden","Rampa destruida","La rampa de acceso está rota, es imposible pasar con coche o silla.","Cl 166B con Cra 100","Suba",4.75323,-74.08499,null,"validando",39,"media",3,"3 semanas",300],
+ ["anden","Andén roto por raíces","Las raíces levantaron el andén y quedó intransitable.","Cra 8B con Cl 115","Usaquén",4.71885,-74.03775,null,"escalado",57,"alta",61,"4 meses",300],
+ ["semaforo","Semáforo tapado por un árbol","El semáforo no se ve por las ramas, los carros se lo pasan.","Cra 118C con Cl 28","Fontibón",4.69407,-74.14592,null,"escalado",81,"critica",19,"5 horas",60],
+ ["agua_servicio","Agua turbia e intermitente","El agua sale sucia y el servicio se va varias veces al día.","Sector Bosa","Bosa",4.62308,-74.19298,750,"validando",56,"alta",4,"5 horas",9]
+];
+
+function semillaLocal(){
+  return SEMILLA.map((s,i) => ({
+    id:'local-'+i, radicado:'DN-'+(1000+i), categoria:s[0], familia:CAT[s[0]].f,
+    entidad:CAT[s[0]].e, titulo:s[1], descripcion:s[2], direccion:s[3], localidad:s[4],
+    lat:s[5], lng:s[6], radio_zona:s[7], estado:s[8], prioridad_score:s[9],
+    prioridad_nivel:s[10], confirmaciones:s[11], duracion_declarada:s[12],
+    umbral:CAT[s[0]].u, evidencia_requerida:CAT[s[0]].ev,
+    creado_en:new Date(Date.now() - (i+1)*7.3e6).toISOString()
+  }));
+}
+
+async function cargar(){
+  if (!CONECTADO){ CASOS = semillaLocal(); return; }
+  const { data, error } = await db
+    .from('casos').select('*, confirmaciones(count)')
+    .order('creado_en', { ascending:false });
+  if (error){ console.error(error); CASOS = semillaLocal(); return; }
+  CASOS = data.map(c => ({ ...c, confirmaciones: c.confirmaciones?.[0]?.count ?? 0 }));
+  const { data: mias } = await db.from('confirmaciones').select('caso_id').eq('huella', HUELLA);
+  MIS = new Set((mias||[]).map(m => m.caso_id));
+}
+
+async function crearCaso(c){
+  if (!CONECTADO){
+    const nuevo = { ...c, id:'local-'+Date.now(), radicado:'DN-'+(1000+CASOS.length), confirmaciones:0 };
+    CASOS.unshift(nuevo); return nuevo;
+  }
+  const { data, error } = await db.from('casos').insert(c).select().single();
+  if (error){ console.error(error); return null; }
+  const nuevo = { ...data, confirmaciones:0 };
+  CASOS.unshift(nuevo); return nuevo;
+}
+
+async function confirmar(caso){
+  if (MIS.has(caso.id)) return { ya:true };
+  if (!CONECTADO){
+    caso.confirmaciones++; MIS.add(caso.id);
+  } else {
+    const { error } = await db.from('confirmaciones').insert({ caso_id:caso.id, huella:HUELLA });
+    if (error && error.code !== '23505'){ console.error(error); return { error:true }; }
+    caso.confirmaciones++; MIS.add(caso.id);
+  }
+  const escalo = caso.confirmaciones >= caso.umbral && caso.estado === 'validando';
+  if (escalo) caso.estado = 'escalado';
+  return { escalo };
+}
+
+/* ── Mapa ─────────────────────────────────────────────────── */
+const mapa = L.map('mapa', { zoomControl:false, attributionControl:true })
+  .setView([4.648, -74.095], 12);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution:'&copy; OpenStreetMap &copy; CARTO', subdomains:'abcd', maxZoom:19
+}).addTo(mapa);
+L.control.zoom({ position:'bottomleft' }).addTo(mapa);
+
+const capa = L.layerGroup().addTo(mapa);
+let FILTRO = null;
+
+function iconoDe(c){
+  const p = PRIO[c.prioridad_nivel] || PRIO.media;
+  const t = Math.max(26, Math.min(46, 26 + Math.round(c.confirmaciones / 2.6)));
+  const borde = c.estado === 'validando' ? 'border:1.6px dashed rgba(255,255,255,.85)'
+              : c.estado === 'escalado'  ? 'border:2px solid #fff'
+              : c.estado === 'en_gestion'? 'border:2px solid #fff;box-shadow:0 0 0 2.5px rgba(23,23,23,.28)'
+              : 'border:2px solid #fff;opacity:.5';
+  const ic = Math.round(t * .52);
+  return L.divIcon({
+    className:'', iconSize:[t,t], iconAnchor:[t/2,t/2],
+    html:`<div class="pin" style="width:${t}px;height:${t}px;background:${p.bg};${borde}">
+      <svg viewBox="0 0 24 24" width="${ic}" height="${ic}" style="stroke:${p.ic}" stroke-linecap="round" stroke-linejoin="round">${CAT[c.categoria].i}</svg></div>`
+  });
+}
+
+function pintar(){
+  capa.clearLayers();
+  const vis = CASOS.filter(c => !FILTRO || c.categoria === FILTRO);
+  for (const c of vis){
+    if (c.radio_zona){
+      const p = PRIO[c.prioridad_nivel] || PRIO.media;
+      L.circle([c.lat,c.lng], {
+        radius:c.radio_zona, color:p.bg, weight:1.6, dashArray:'5 5',
+        fillColor:p.bg, fillOpacity:.13
+      }).addTo(capa).on('click', () => abrirFicha(c));
+    }
+    L.marker([c.lat,c.lng], { icon:iconoDe(c) }).addTo(capa).on('click', () => abrirFicha(c));
+  }
+  kpis(vis);
+  panel();
+}
+
+function kpis(vis){
+  const abiertos = vis.filter(c => c.estado !== 'cerrado_verificado').length;
+  const esc = vis.filter(c => c.estado === 'escalado' || c.estado === 'en_gestion').length;
+  const conf = vis.reduce((s,c) => s + (c.confirmaciones||0), 0);
+  const crit = vis.filter(c => c.prioridad_nivel === 'critica').length;
+  document.getElementById('kpis').innerHTML = [
+    [abiertos,'Casos abiertos'], [esc,'Escalados'],
+    [conf.toLocaleString('es-CO'),'Confirmaciones'], [crit,'Prioridad crítica']
+  ].map(([v,l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('');
+}
+
+/* ── Panel de reportes ────────────────────────────────────── */
+let TAB = 'cat';
+
+function panel(){
+  const vis = CASOS.filter(c => !FILTRO || c.categoria === FILTRO);
+  document.getElementById('panel-tot').textContent =
+    `${vis.length} ${vis.length === 1 ? 'reporte' : 'reportes'}`;
+  const cont = document.getElementById('panel-lista');
+
+  if (TAB === 'cat'){
+    const g = {};
+    for (const c of vis) (g[c.categoria] ||= []).push(c);
+    const orden = Object.entries(g).sort((a,b) => b[1].length - a[1].length);
+    cont.innerHTML = orden.map(([cat, arr]) => {
+      const peor = arr.reduce((m,c) =>
+        ['baja','media','alta','critica'].indexOf(c.prioridad_nivel) >
+        ['baja','media','alta','critica'].indexOf(m) ? c.prioridad_nivel : m, 'baja');
+      const p = PRIO[peor];
+      const conf = arr.reduce((s,c) => s + (c.confirmaciones||0), 0);
+      return `<div class="fila" data-cat="${cat}">
+        <div class="ico" style="background:${p.bg}">
+          <svg viewBox="0 0 24 24" style="stroke:${p.ic}" stroke-linecap="round" stroke-linejoin="round">${CAT[cat].i}</svg>
+        </div>
+        <div class="txt"><b>${CAT[cat].n}</b><span>${CAT[cat].e} · ${conf} confirmaciones</span></div>
+        <div class="num">${arr.length}<small>casos</small></div>
+      </div>`;
+    }).join('') || '<div class="grupo-fecha">Sin reportes con este filtro</div>';
+
+    cont.querySelectorAll('.fila').forEach(f => f.onclick = () => {
+      FILTRO = FILTRO === f.dataset.cat ? null : f.dataset.cat;
+      filtros(); pintar();
+    });
+
+  } else {
+    const arr = [...vis].sort((a,b) => new Date(b.creado_en) - new Date(a.creado_en));
+    let html = '', ultimo = '';
+    for (const c of arr){
+      const g = grupoFecha(c.creado_en);
+      if (g !== ultimo){ html += `<div class="grupo-fecha">${g}</div>`; ultimo = g; }
+      const p = PRIO[c.prioridad_nivel] || PRIO.media;
+      html += `<div class="fila" data-rad="${c.radicado}">
+        <div class="ico" style="background:${p.bg}">
+          <svg viewBox="0 0 24 24" style="stroke:${p.ic}" stroke-linecap="round" stroke-linejoin="round">${CAT[c.categoria].i}</svg>
+        </div>
+        <div class="txt"><b>${c.titulo}</b><span>${lugar(c)} · ${hace(c.creado_en)}</span></div>
+        <div class="num">${c.confirmaciones}<small>vecinos</small></div>
+      </div>`;
+    }
+    cont.innerHTML = html || '<div class="grupo-fecha">Sin reportes con este filtro</div>';
+    cont.querySelectorAll('.fila').forEach(f => f.onclick = () => {
+      const c = CASOS.find(x => x.radicado === f.dataset.rad);
+      if (c) abrirFicha(c);
+    });
+  }
+}
+
+function grupoFecha(iso){
+  const d = new Date(iso), hoy = new Date();
+  const dia = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dif = (dia(hoy) - dia(d)) / 864e5;
+  if (dif <= 0) return 'HOY';
+  if (dif === 1) return 'AYER';
+  if (dif < 7) return 'ESTA SEMANA';
+  if (dif < 30) return 'ESTE MES';
+  return 'ANTERIORES';
+}
+
+/* ── Filtros ──────────────────────────────────────────────── */
+function filtros(){
+  const cont = document.getElementById('filtros');
+  const chip = (id,txt,ic) =>
+    `<button class="chip${FILTRO===id?' on':''}" data-c="${id??''}">
+       ${ic?`<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>`:''}${txt}</button>`;
+  cont.innerHTML = chip(null,'Todos','') +
+    Object.entries(CAT).map(([id,c]) => chip(id,c.n,c.i)).join('');
+  cont.querySelectorAll('.chip').forEach(b => b.onclick = () => {
+    FILTRO = b.dataset.c || null; filtros(); pintar();
+  });
+}
+
+/* ── Hojas ────────────────────────────────────────────────── */
+const velo = document.getElementById('velo');
+function abrir(id){ document.getElementById(id).classList.add('on'); velo.classList.add('on'); }
+function cerrar(){ document.querySelectorAll('.hoja').forEach(h => h.classList.remove('on')); velo.classList.remove('on'); }
+velo.onclick = cerrar;
+document.querySelectorAll('.cerrar-x').forEach(b => b.onclick = cerrar);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrar(); });
+
+/* Arrastrar la hoja hacia abajo para cerrarla, como cualquier bottom sheet.
+   Sin esto, en un celular la única forma de salir es un botón pequeño. */
+document.querySelectorAll('.hoja').forEach(h => {
+  const cab = h.querySelector('.hoja-cabeza');
+  let y0 = null;
+  cab.addEventListener('pointerdown', e => {
+    // El botón de cerrar no inicia arrastre: si capturamos el puntero aquí,
+    // el clic nunca le llega y el modal se vuelve imposible de cerrar.
+    if (e.target.closest('.cerrar-x')) return;
+    y0 = e.clientY; h.classList.add('arrastrando');
+    cab.setPointerCapture(e.pointerId);
+  });
+  cab.addEventListener('pointermove', e => {
+    if (y0 === null) return;
+    const dy = Math.max(0, e.clientY - y0);
+    h.style.transform = `translateY(${dy}px)`;
+    if (window.innerWidth >= 820) h.style.transform = `translate(-50%, ${dy}px)`;
+  });
+  const soltar = e => {
+    if (y0 === null) return;
+    const dy = Math.max(0, e.clientY - y0);
+    y0 = null; h.classList.remove('arrastrando'); h.style.transform = '';
+    if (dy > 90) cerrar();
+  };
+  cab.addEventListener('pointerup', soltar);
+  cab.addEventListener('pointercancel', soltar);
+});
+
+/* Evita "Sector Kennedy, Kennedy" cuando la dirección ya nombra la localidad. */
+const lugar = c => (c.direccion||'').toLowerCase().includes((c.localidad||'').toLowerCase())
+  ? c.direccion : `${c.direccion} · ${c.localidad}`;
+
+const hace = iso => {
+  const h = (Date.now() - new Date(iso).getTime()) / 36e5;
+  if (h < 1) return 'hace minutos';
+  if (h < 24) return `hace ${Math.round(h)} horas`;
+  return `hace ${Math.round(h/24)} días`;
+};
+
+function abrirFicha(c){
+  const serv = c.familia === 'interrupcion_servicio';
+  const pct = Math.min(100, Math.round(c.confirmaciones / c.umbral * 100));
+  const listo = c.confirmaciones >= c.umbral;
+  const ya = MIS.has(c.id);
+  const enlace = location.origin + location.pathname + '?caso=' + c.radicado;
+
+  document.getElementById('ficha-cuerpo').innerHTML = `
+    <div class="insignias">
+      <span class="ins ${c.prioridad_nivel==='critica'?'crit':''}">Prioridad ${c.prioridad_nivel}</span>
+      <span class="ins ${c.estado!=='validando'?'esc':''}">${
+        {validando:'En validación',escalado:'Escalado',en_gestion:'En gestión'}[c.estado] || c.estado}</span>
+      <span class="ins">${c.radicado}</span>
+    </div>
+    <h2 class="titulo">${c.titulo}</h2>
+    <div class="dir">${lugar(c)} · ${hace(c.creado_en)}</div>
+    <div class="desc">${c.descripcion}</div>
+    ${serv ? `<div class="nota-serv">Este tipo de caso no tiene evidencia fotográfica posible: no se puede fotografiar la ausencia de agua o de luz. Se valida con el testimonio de vecinos de direcciones distintas.</div>` : ''}
+    <div class="datos">
+      <div class="dato"><b>${c.confirmaciones}</b><span>Vecinos confirmaron</span></div>
+      <div class="dato"><b>${c.umbral}</b><span>Para escalar</span></div>
+    </div>
+    <div class="barra"><i class="${listo?'full':''}" style="width:${pct}%"></i></div>
+    <div class="prog-txt">${listo
+      ? `Este caso ya entró al sistema ${deEnt(c.entidad)}, con radicado y tiempo de respuesta.`
+      : `Faltan <b>${c.umbral - c.confirmaciones}</b> confirmaciones para que entre automáticamente ${aEnt(c.entidad)}.`}</div>
+    ${bloqueLegal(c, listo)}
+    <button class="btn btn-1" id="b-conf" ${ya?'disabled':''}>${ya?'Usted ya confirmó este caso':'Yo también tengo este daño'}</button>
+    <button class="btn btn-2" id="b-comp">Compartir con mis vecinos</button>`;
+
+  const bc = document.getElementById('b-conf');
+  if (bc && !ya) bc.onclick = async () => {
+    bc.disabled = true; bc.textContent = 'Registrando…';
+    const r = await confirmar(c);
+    pintar(); abrirFicha(c);
+    if (r.escalo){
+      const cu = document.getElementById('ficha-cuerpo');
+      cu.insertAdjacentHTML('afterbegin',
+        `<div class="exito">Su cuadra lo logró. El caso acaba de escalar ${aEnt(c.entidad)}.</div>`);
+    }
+  };
+  document.getElementById('b-comp').onclick = () => compartir(c);
+  const bd = document.getElementById('b-doc');
+  if (bd) bd.onclick = () => abrirDocumento(c);
+  abrir('ficha');
+  mapa.flyTo([c.lat,c.lng], Math.max(mapa.getZoom(), 15), { duration:.7 });
+}
+
+/* navigator.clipboard no existe al abrir el archivo con file://.
+   Este respaldo hace que "Compartir" funcione igual durante la demo. */
+async function copiar(txt){
+  try {
+    if (navigator.clipboard && window.isSecureContext){
+      await navigator.clipboard.writeText(txt); return true;
+    }
+  } catch(_){}
+  try {
+    const a = document.createElement('textarea');
+    a.value = txt; a.style.position = 'fixed'; a.style.opacity = '0';
+    document.body.appendChild(a); a.select();
+    const ok = document.execCommand('copy');
+    a.remove(); return ok;
+  } catch(_){ return false; }
+}
+
+function alerta(t, enlace){
+  const a = document.getElementById('aviso');
+  a.innerHTML = t + (enlace ? `<input value="${enlace}" readonly onclick="this.select()">` : '');
+  a.classList.add('on');
+  a.style.top = (document.querySelector('header').offsetHeight + 54) + 'px';
+  clearTimeout(a._t);
+  a._t = setTimeout(() => a.classList.remove('on'), enlace ? 9000 : 3600);
+}
+
+/* Compartir falla de tres maneras distintas según dónde se abra la página:
+   navigator.share no existe en escritorio, exige contexto seguro, y el
+   portapapeles tampoco funciona con file://. Se intenta en orden y siempre
+   queda un camino: mostrar el enlace para copiarlo a mano. */
+async function compartir(caso){
+  const enlace = location.origin + location.pathname + '?caso=' + caso.radicado;
+  const txt = `${caso.titulo} — ${lugar(caso)}. ${caso.confirmaciones} vecinos ya lo confirmaron. ¿Usted también lo tiene? Confírmelo aquí: ${enlace}`;
+  if (navigator.share && window.isSecureContext){
+    try { await navigator.share({ title:'denuncIA', text:txt, url:enlace }); return; }
+    catch(e){ if (e && e.name === 'AbortError') return; }
+  }
+  if (await copiar(txt)) alerta('Enlace copiado. Reenvíelo a su grupo de vecinos.');
+  else alerta('Copie este enlace y reenvíelo a sus vecinos:', enlace);
+}
+
+/* ── Ruta legal ───────────────────────────────────────────
+   El ciudadano no tiene por qué saber qué es un derecho de petición. Lo que
+   necesita saber es qué puede exigir, cuándo, y con qué papel en la mano. */
+
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio',
+               'agosto','septiembre','octubre','noviembre','diciembre'];
+const fechaLarga = d => `${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`;
+
+/* 15 días hábiles: sábados, domingos y festivos no cuentan. Sin este cálculo
+   el plazo que le mostramos al ciudadano sería falso. */
+const FESTIVOS_2026 = ['2026-01-01','2026-01-12','2026-03-23','2026-04-02','2026-04-03',
+ '2026-05-01','2026-05-18','2026-06-08','2026-06-15','2026-06-29','2026-07-20','2026-08-07',
+ '2026-08-17','2026-10-12','2026-11-02','2026-11-16','2026-12-08','2026-12-25'];
+function sumarHabiles(desde, n){
+  const d = new Date(desde); let c = 0;
+  while (c < n){
+    d.setDate(d.getDate() + 1);
+    const iso = d.toISOString().slice(0,10);
+    if (d.getDay() !== 0 && d.getDay() !== 6 && !FESTIVOS_2026.includes(iso)) c++;
+  }
+  return d;
+}
+
+/* ── Análisis legal ───────────────────────────────────────
+   Dos regímenes distintos, y confundirlos manda al ciudadano a la entidad
+   equivocada:
+   · Agua, energía y gas son SERVICIOS PÚBLICOS DOMICILIARIOS. Se reclama
+     primero ante el prestador; quien vigila es la Superintendencia de
+     Servicios Públicos Domiciliarios.
+   · Vías, andenes, semáforos, alumbrado, basuras y arbolado son
+     INFRAESTRUCTURA Y ESPACIO PÚBLICO. Se pide a la entidad distrital
+     mediante derecho de petición.
+   El sistema orienta; no declara que exista una vulneración. */
+
+const AGRAVANTES = [
+  [/ni[nñ]o|ni[nñ]a|menor|colegio|escuela|jard[ií]n infantil/i, 'Hay menores de edad expuestos'],
+  [/adulto mayor|abuel|anciano|tercera edad/i, 'Hay adultos mayores afectados'],
+  [/discapacidad|silla de ruedas|bast[oó]n|muletas|invidente/i, 'Hay personas con discapacidad afectadas'],
+  [/enferm|hospital|cl[ií]nica|di[aá]lisis|ox[ií]geno|medicament/i, 'Hay una situación de salud comprometida'],
+  [/se cay[oó]|accidente|atropell|herid|choque|fractur/i, 'Ya se produjeron lesiones o accidentes'],
+  [/familia|beb[eé]|embaraz|reci[eé]n nacid/i, 'Hay un núcleo familiar afectado'],
+  [/atrac|robo|inseguridad|peligro/i, 'Se reporta riesgo para la seguridad'],
+  [/no he podido trabajar|perd[ií] el trabajo|sin poder trabajar/i, 'Afecta la actividad laboral']
+];
+
+const SP = {
+  agua_servicio:    { cod:'SP-02/SP-03', nombre:'Corte y calidad del servicio de agua' },
+  energia_servicio: { cod:'SP-02/SP-03', nombre:'Corte y continuidad del servicio de energía' }
+};
+
+function analisisLegal(c){
+  const esServicio = c.familia === 'interrupcion_servicio';
+  const txt = `${c.titulo} ${c.descripcion} ${c.duracion_declarada || ''}`;
+  const agravantes = AGRAVANTES.filter(([re]) => re.test(txt)).map(([,t]) => t);
+  const comunitario = c.confirmaciones >= c.umbral;
+  const prolongado = /mes|meses|a[nñ]o/i.test(c.duracion_declarada || '');
+
+  return {
+    esServicio, agravantes, comunitario, prolongado,
+    sp: esServicio ? SP[c.categoria] : null,
+    vigila: esServicio ? 'la Superintendencia de Servicios Públicos Domiciliarios' : null,
+    // Se sugiere evaluar tutela solo si hay afectación concreta, nunca por
+    // la falla en sí. El propio material lo advierte de forma expresa.
+    sugerirTutela: agravantes.length >= 2 && (esServicio || c.prioridad_nivel === 'critica'),
+    sugerirPopular: comunitario
+  };
+}
+
+function bloqueLegal(c, listo){
+  const a = analisisLegal(c);
+  const doc = a.esServicio ? 'reclamo ante ' + c.entidad : 'derecho de petición';
+
+  if (!listo){
+    return `<div class="legal">
+      <h4>Qué pasa cuando lleguen a ${c.umbral}</h4>
+      <p>Al alcanzar las confirmaciones, denuncIA le prepara <b>el ${doc}</b>
+      con los datos del caso y la fecha de cada confirmación. Hasta entonces, lo
+      que hace fuerza es que más vecinos confirmen.</p>
+    </div>`;
+  }
+
+  const venc = sumarHabiles(new Date(c.creado_en), 15);
+  let extra = '';
+  if (a.sugerirPopular) extra += `<div class="paso-min"><i>4</i><div>Como el daño afecta a
+    toda la comunidad y ya se pidió a la entidad que lo resuelva, el caso podría
+    corresponder además a una <b>acción popular</b>, que protege bienes de uso común.</div></div>`;
+  if (a.sugerirTutela) extra += `<div class="paso-min"><i>!</i><div>Hay circunstancias que
+    podrían comprometer derechos fundamentales: ${a.agravantes.slice(0,2).join('; ').toLowerCase()}.
+    Vale la pena consultarlo con un abogado.</div></div>`;
+
+  return `<div class="legal listo">
+    <h4>Este caso ya puede exigir respuesta</h4>
+    <p><b>${c.confirmaciones} vecinos</b> confirmaron ${a.esServicio ? 'la falla del servicio' : 'el daño'}.
+    ${a.esServicio
+      ? `Se reclama primero ante ${c.entidad}, que es el prestador. Quien vigila es ${a.vigila}.`
+      : `Con eso usted puede radicar un derecho de petición ante ${c.entidad}.`}
+    El plazo de respuesta es de <b>15 días hábiles</b>.</p>
+    <div class="paso-min ok"><i>1</i><div>El caso está documentado con la fecha de cada confirmación.</div></div>
+    <div class="paso-min ok"><i>2</i><div>Radique el documento. El plazo se vencería el <b>${fechaLarga(venc)}</b>.</div></div>
+    <div class="paso-min"><i>3</i><div>Si no responden, la petición se entiende resuelta a su favor
+      y tienen 72 horas para cumplirla${a.esServicio ? '. Si responden y niegan, cabe recurso de reposición y en subsidio apelación ante ' + a.vigila : ''}.</div></div>
+    ${extra}
+    <button class="btn-doc" id="b-doc">Ver el ${doc}</button>
+  </div>`;
+}
+
+function reclamoPrestador(c){
+  const hoy = new Date();
+  const a = analisisLegal(c);
+  const enlace = location.origin + location.pathname + '?caso=' + c.radicado;
+  const dias = Math.max(1, Math.round((Date.now() - new Date(c.creado_en)) / 864e5));
+
+  return `Bogotá D.C., ${fechaLarga(hoy)}
+
+Señores
+${c.entidad.replace(/^(el|la) /,'').toUpperCase()}
+Ciudad
+
+Referencia: Reclamación por falla en la prestación del servicio
+Radicado ciudadano: ${c.radicado}
+Asunto: ${c.titulo} — ${c.direccion}, ${c.localidad}
+
+Respetados señores:
+
+En mi condición de usuario del servicio y con fundamento en la Ley 142 de 1994, presento la siguiente reclamación:
+
+HECHOS
+
+PRIMERO. En ${c.direccion}, localidad de ${c.localidad}, se presenta la siguiente situación: ${c.descripcion}
+
+SEGUNDO. ${c.duracion_declarada ? `La afectación lleva ${c.duracion_declarada}.` : 'La afectación persiste a la fecha.'} Han transcurrido ${dias} ${dias === 1 ? 'día' : 'días'} desde el primer reporte sin que se haya restablecido la normalidad del servicio.
+
+TERCERO. La situación no afecta únicamente mi vivienda: ${c.confirmaciones} usuarios distintos del mismo sector han confirmado la misma falla, cada uno con su fecha de registro. La información es pública y puede consultarse en ${enlace}
+${a.agravantes.length ? `
+CUARTO. Deben tenerse en cuenta las siguientes circunstancias: ${a.agravantes.join('; ')}.
+` : ''}
+PETICIONES
+
+PRIMERA. Restablecer la prestación del servicio en condiciones de continuidad y calidad.
+
+SEGUNDA. Informar la causa de la falla, las acciones adelantadas y la fecha cierta de solución.
+
+TERCERA. Indicar el número de radicado asignado a esta reclamación.
+
+CUARTA. Informar si procede compensación o ajuste en la facturación por el tiempo sin servicio.
+
+QUINTA. Señalar si la falla obedece a una deficiencia de la infraestructura del sector y, de ser así, qué plan de intervención existe.
+
+FUNDAMENTOS
+
+Artículos 365, 366 y 367 de la Constitución Política, que atribuyen al Estado el aseguramiento de la prestación eficiente de los servicios públicos y su regulación, control y vigilancia; y Ley 142 de 1994, en particular sus disposiciones sobre calidad, continuidad y derechos de los usuarios.
+
+De no recibir respuesta dentro de los quince (15) días hábiles siguientes, procederá el silencio administrativo positivo. En caso de respuesta desfavorable, me reservo el derecho de interponer recurso de reposición y en subsidio apelación ante la Superintendencia de Servicios Públicos Domiciliarios.
+
+NOTIFICACIONES
+
+Expediente público del caso: ${enlace}
+Correo electrónico: _______________________________
+
+Atentamente,
+
+
+_______________________________
+Nombre:
+C.C.:
+Dirección del inmueble:
+Número de cuenta o contrato:`;
+}
+
+function derechoDePeticion(c){
+  const hoy = new Date();
+  const enlace = location.origin + location.pathname + '?caso=' + c.radicado;
+  const dias = Math.max(1, Math.round((Date.now() - new Date(c.creado_en)) / 864e5));
+  const colectivo = c.confirmaciones >= 10;
+
+  return `Bogotá D.C., ${fechaLarga(hoy)}
+
+Señores
+${c.entidad.replace(/^(el|la) /,'').toUpperCase()}
+Ciudad
+
+Referencia: Derecho de petición en interés general
+Radicado ciudadano: ${c.radicado}
+Asunto: ${c.titulo} — ${c.direccion}, ${c.localidad}
+
+Respetados señores:
+
+En ejercicio del derecho fundamental de petición consagrado en el artículo 23 de la Constitución Política y regulado por la Ley 1755 de 2015, me permito formular la siguiente solicitud:
+
+HECHOS
+
+PRIMERO. En ${c.direccion}, localidad de ${c.localidad}, se presenta la siguiente situación: ${c.descripcion}
+
+SEGUNDO. El caso fue documentado en la plataforma ciudadana denuncIA bajo el radicado ${c.radicado} y cuenta con ${c.confirmaciones} confirmaciones de ciudadanos distintos, cada una con su fecha de registro. La información del caso es pública y puede consultarse en ${enlace}
+
+TERCERO. Han transcurrido ${dias} ${dias === 1 ? 'día' : 'días'} desde el primer reporte${c.duracion_declarada ? `, y quienes lo reportaron señalan que la situación lleva ${c.duracion_declarada}` : ''}, sin que se haya verificado su solución.
+${colectivo ? `
+CUARTO. La afectación no es individual: compromete a la comunidad del sector y recae sobre un bien de uso común.
+` : ''}${analisisLegal(c).agravantes.length ? `
+QUINTO. Deben tenerse en cuenta las siguientes circunstancias: ${analisisLegal(c).agravantes.join('; ')}.
+` : ''}
+PETICIONES
+
+PRIMERA. Informar qué actuación administrativa se ha adelantado respecto de la situación descrita y, en caso de no haberse iniciado, señalar la fecha cierta en que se atenderá.
+
+SEGUNDA. Indicar el número de radicado interno asignado y la dependencia responsable del seguimiento.
+
+TERCERA. Informar si el mantenimiento del activo afectado se encuentra cubierto por un contrato vigente y, de ser así, señalar su número y su supervisor.
+
+CUARTA. Comunicar a la comunidad, por el canal que la entidad disponga, el cronograma de intervención.
+
+FUNDAMENTOS DE DERECHO
+
+Artículos 2, 23 y 209 de la Constitución Política; Ley 1755 de 2015; y Ley 1712 de 2014 sobre transparencia y acceso a la información pública.
+
+NOTIFICACIONES
+
+Expediente público del caso: ${enlace}
+Correo electrónico: _______________________________
+
+Sírvanse dar respuesta dentro de los quince (15) días hábiles siguientes a la radicación, conforme al artículo 14 de la Ley 1755 de 2015.
+
+Atentamente,
+
+
+_______________________________
+Nombre:
+C.C.:
+Dirección de notificación:`;
+}
+
+function abrirDocumento(c){
+  const a = analisisLegal(c);
+  const txt = a.esServicio ? reclamoPrestador(c) : derechoDePeticion(c);
+  const nombre = a.esServicio ? 'Reclamación ante el prestador' : 'Derecho de petición';
+  document.getElementById('doc-cuerpo').innerHTML = `
+    <h2 class="titulo">${nombre}</h2>
+    <div class="dir">Borrador para el caso ${c.radicado} · ${c.confirmaciones} confirmaciones</div>
+    <div class="doc-tope">
+      <button class="pri" id="d-copiar">Copiar</button>
+      <button id="d-bajar">Descargar</button>
+      <button id="d-imprimir">Imprimir</button>
+    </div>
+    <div class="doc-txt" id="d-txt">${txt.replace(/[<>&]/g, m => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[m]))}</div>
+    <div class="doc-aviso"><b>Es un borrador.</b> Complete su nombre, cédula y correo antes de radicarlo.
+    Puede presentarlo en la ventanilla ${a.esServicio ? 'del prestador' : 'de la entidad'} o por su canal virtual.
+    Guarde el número de radicado: sin él no empieza a correr ningún plazo.<br><br>
+    denuncIA orienta sobre rutas posibles; <b>no determina que exista una vulneración de derechos</b>.
+    Esta es una orientación general y no reemplaza la asesoría de un abogado.</div>`;
+
+  document.getElementById('d-copiar').onclick = async () => {
+    document.getElementById('d-copiar').textContent = await copiar(txt) ? 'Copiado' : 'Selecciónelo';
+    setTimeout(() => { const b = document.getElementById('d-copiar'); if (b) b.textContent = 'Copiar'; }, 2200);
+  };
+  document.getElementById('d-bajar').onclick = () => {
+    const a2 = document.createElement('a');
+    a2.href = URL.createObjectURL(new Blob([txt], { type:'text/plain;charset=utf-8' }));
+    a2.download = `${nombre.replace(/ /g,'-')}-${c.radicado}.txt`;
+    a2.click(); URL.revokeObjectURL(a2.href);
+  };
+  document.getElementById('d-imprimir').onclick = () => {
+    const w = window.open('', '_blank');
+    if (!w) return alerta('El navegador bloqueó la ventana. Use Descargar.');
+    w.document.write(`<pre style="font:12pt/1.6 Georgia,serif;white-space:pre-wrap;padding:36px;max-width:720px;margin:auto">${
+      txt.replace(/[<>&]/g, m => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[m]))}</pre>`);
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 260);
+  };
+  cerrar(); setTimeout(() => abrir('doc'), 240);
+}
+
+/* ── Interacción del panel ────────────────────────────────── */
+document.getElementById('panel-tope').onclick = e => {
+  const t = e.target.closest('.tab');
+  const p = document.getElementById('panel');
+  if (t){
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+    TAB = t.dataset.t; panel();
+    if (!p.classList.contains('abierto')) p.classList.add('abierto');
+    return;
+  }
+  p.classList.toggle('abierto');
+};
+
+/* ── Chat ─────────────────────────────────────────────────── */
+const msgs = document.getElementById('msgs');
+const rapidas = document.getElementById('rapidas');
+let CH = { paso:'inicio', datos:{} };
+
+function di(t, quien='bot'){
+  const d = document.createElement('div');
+  d.className = 'msg ' + (quien==='bot'?'bot':'yo');
+  d.innerHTML = t;
+  msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight;
+}
+function pensando(on){
+  let p = document.getElementById('pts');
+  if (on && !p){
+    p = document.createElement('div'); p.id='pts'; p.className='puntos';
+    p.innerHTML = '<i></i><i></i><i></i>';
+    msgs.appendChild(p); msgs.scrollTop = msgs.scrollHeight;
+  } else if (!on && p) p.remove();
+}
+function sugerir(opts){
+  rapidas.innerHTML = opts.map(o => `<button class="rapida">${o}</button>`).join('');
+  rapidas.querySelectorAll('.rapida').forEach(b => b.onclick = () => { rapidas.innerHTML=''; enviar(b.textContent); });
+}
+const espera = ms => new Promise(r => setTimeout(r, ms));
+
+function reiniciarChat(){
+  msgs.innerHTML = ''; rapidas.innerHTML=''; CH = { paso:'inicio', datos:{} };
+  di('Buenas. Cuénteme qué daño quiere reportar.<br><em>Puede escribirlo con sus propias palabras.</em>');
+  sugerir(['Hay un hueco enorme en la carrera 13 con 4','No tengo agua hace 2 días en Kennedy']);
+}
+
+async function enviar(texto){
+  if (CH.paso === 'creando') return;
+  di(texto, 'yo');
+  rapidas.innerHTML = '';
+  pensando(true); await espera(620); pensando(false);
+
+  if (CH.paso === 'inicio'){
+    const cat = clasificar(texto);
+    if (!cat){
+      di('No logré identificar el tipo de daño. ¿Se trata de agua, de la vía, de un semáforo, del alumbrado, de basuras, de un andén o de un árbol?');
+      return;
+    }
+    CH.datos = {
+      categoria: cat, descripcion: texto,
+      direccion: direccionDe(texto), localidad: localidadDe(texto),
+      duracion: duracionDe(texto)
+    };
+    const c = CAT[cat];
+    let m = `Entendí que se trata de <b>${c.n.toLowerCase()}</b>.`;
+    if (CH.datos.duracion) m += ` Lleva ${CH.datos.duracion}.`;
+
+    if (c.ev === 'ninguna'){
+      m += `<br><br>Para este tipo de caso no le voy a pedir una foto: no hay forma de fotografiar la falta de servicio. Lo que le da fuerza es que sus vecinos confirmen lo mismo.`;
+    } else if (c.ev === 'video'){
+      m += `<br><br>Para un semáforo intermitente un video corto sirve mucho más que una foto, porque la falla está en el parpadeo. Si puede, grabe diez segundos.`;
+    } else {
+      m += `<br><br>Si tiene una foto del daño, más adelante la puede adjuntar.`;
+    }
+
+    if (CH.datos.direccion || CH.datos.localidad){
+      const d = CH.datos.direccion || CH.datos.localidad;
+      m += `<br><br>Anoté la dirección como <b>${d}</b>. ¿Es correcta?`;
+      CH.paso = 'confirmar_dir';
+      di(m); sugerir(['Sí, es correcta','No, es otra']);
+    } else {
+      m += `<br><br>¿En qué dirección o en qué barrio está?`;
+      CH.paso = 'pedir_dir';
+      di(m);
+    }
+    return;
+  }
+
+  if (CH.paso === 'confirmar_dir'){
+    if (/^s[ií]/i.test(texto.trim())) return preguntarRiesgo();
+    CH.paso = 'pedir_dir';
+    di('Sin problema. ¿Cuál es la dirección correcta?');
+    return;
+  }
+
+  if (CH.paso === 'pedir_dir'){
+    if (!pareceUbicacion(texto)){
+      CH.intentos = (CH.intentos || 0) + 1;
+      if (CH.intentos < 2){
+        di('No alcancé a identificar el lugar. Escríbame la dirección o el barrio, por ejemplo <em>Calle 63 con Caracas</em> o <em>Kennedy</em>.');
+        return;
+      }
+      CH.datos.direccion = null;   // seguimos sin dirección antes que con una falsa
+    } else {
+      CH.datos.direccion = direccionDe(texto) || texto.trim();
+    }
+    CH.datos.localidad = localidadDe(texto) || CH.datos.localidad;
+    return preguntarRiesgo();
+  }
+
+  if (CH.paso === 'riesgo'){
+    const si = /^(s[ií]|claro|obvio|much|bastante)/i.test(texto.trim());
+    CH.datos.riesgo = si;
+    if (si) CH.datos.descripcion += ' — Riesgo declarado: ' + texto.trim();
+    return crear();
+  }
+
+  if (CH.paso === 'listo'){
+    reiniciarChat(); await espera(120); enviar(texto);
+  }
+}
+
+/* Una sola pregunta antes de crear el caso. Es la que más cambia la prioridad
+   y la que ningún formulario hace: si hay alguien en peligro ahora mismo. */
+async function preguntarRiesgo(){
+  pensando(true); await espera(500); pensando(false);
+  CH.paso = 'riesgo';
+  di('Última cosa. ¿Este daño está poniendo en peligro a alguien en este momento?');
+  sugerir(['No, por ahora no', 'Sí, hay peligro']);
+}
+
+async function crear(){
+  if (CH.paso === 'creando') return;   // evita crear dos veces si tocan enviar rápido
+  CH.paso = 'creando';
+  pensando(true); await espera(700); pensando(false);
+  const d = CH.datos, c = CAT[d.categoria];
+  const base = LOCS[norm(d.localidad||'')] || [4.648,-74.095];
+  const lat = base[0] + (Math.random()-.5)*0.016;
+  const lng = base[1] + (Math.random()-.5)*0.016;
+  const p = prioridadDe(d.categoria, d.duracion, d.descripcion);
+  const serv = c.f === 'interrupcion_servicio';
+
+  const cerca = CASOS.filter(x => x.categoria === d.categoria &&
+    Math.hypot((x.lat-lat)*111000, (x.lng-lng)*111000*Math.cos(lat*Math.PI/180)) < (serv?700:220));
+
+  const nuevo = await crearCaso({
+    categoria:d.categoria, familia:c.f, entidad:c.e,
+    titulo:c.n,
+    descripcion:d.descripcion,
+    direccion:d.direccion || (serv ? 'Sector ' + (d.localidad||'Bogotá').replace(/\b\w/g, m => m.toUpperCase()) : 'Ubicación por confirmar'),
+    localidad:(d.localidad||'Bogotá').replace(/\b\w/g, m => m.toUpperCase()),
+    lat, lng, radio_zona: serv ? 600 : null,
+    evidencia_requerida:c.ev, estado:'validando',
+    prioridad_score:p.score, prioridad_nivel:p.nivel,
+    umbral:c.u, duracion_declarada:d.duracion,
+    creado_en:new Date().toISOString()
+  });
+  if (!nuevo){ di('Tuve un problema técnico guardando el reporte. ¿Lo intenta otra vez en un momento?'); return; }
+
+  pintar();
+  let m = `<b>Reporte ${nuevo.radicado} creado.</b><br>${lugar(nuevo)}.<br>Va para ${c.e}.`;
+  if (cerca.length) m += cerca.length === 1
+    ? `<br><br><em>Hay otro reporte parecido cerca. Su caso lo respalda.</em>`
+    : `<br><br><em>Hay ${cerca.length} reportes parecidos cerca. Su caso los respalda.</em>`;
+  m += `<br><br>Con <b>${c.u} confirmaciones</b> entra automáticamente ${aEnt(c.e)}, con radicado y tiempo de respuesta.`;
+  di(m);
+
+  const t = document.createElement('div');
+  t.className = 'tarjeta-caso';
+  t.innerHTML = `<div class="rad">${nuevo.radicado}</div>
+    <h4>${nuevo.titulo}</h4>
+    <p>${lugar(nuevo)}</p>
+    <button class="tc-1" id="tc-comp">Compartir con mis vecinos</button>
+    <button class="tc-2" id="tc-ver">Ver en el mapa</button>`;
+  msgs.appendChild(t); msgs.scrollTop = msgs.scrollHeight;
+  document.getElementById('tc-ver').onclick = () => { cerrar(); setTimeout(() => abrirFicha(nuevo), 220); };
+  document.getElementById('tc-comp').onclick = async () => {
+    const enlace = location.origin + location.pathname + '?caso=' + nuevo.radicado;
+    const txt = `${nuevo.titulo} — ${lugar(nuevo)}. ¿Usted también lo tiene? Confírmelo aquí: ${enlace}`;
+    try {
+      if (navigator.share) await navigator.share({ title:'denuncIA', text:txt, url:enlace });
+      else { await navigator.clipboard.writeText(txt); alerta('Enlace copiado. Reenvíelo a su grupo de vecinos.'); }
+    } catch(_){}
+  };
+  await espera(750);
+  rutaDeSolucion(nuevo, c);
+
+  CH.paso = 'listo';
+  sugerir(['Reportar otro daño']);
+}
+
+/* La ruta: qué va a pasar, en orden, con plazos concretos. Es lo que
+   convierte un reporte en algo que el ciudadano puede seguir. */
+function rutaDeSolucion(caso, c){
+  const faltan = Math.max(0, caso.umbral - caso.confirmaciones);
+  const pasos = [
+    ['Ahora',
+     `Reenvíe el caso a su grupo de vecinos. Faltan <b>${faltan} confirmaciones</b> para que escale.`],
+    ['Al llegar a ' + caso.umbral,
+     `El caso entra ${aEnt(c.e)} con radicado. El tiempo previsto de atención para este tipo de daño es de <b>${c.sla}</b>.`],
+    ['Si no responden',
+     `A los <b>15 días hábiles</b> sin respuesta, le preparamos un derecho de petición con los datos del caso y las confirmaciones de sus vecinos.`],
+    ['Si el problema sigue',
+     `El expediente queda público, con la fecha de cada confirmación. Esa es la prueba de que el daño existe y es de todo el barrio.`]
+  ];
+  const d = document.createElement('div');
+  d.className = 'ruta';
+  d.innerHTML = `<h5>Ruta de este caso</h5>` + pasos.map(([t,x],i) =>
+    `<div class="paso"><i>${i+1}</i><div><b>${t}</b><span>${x}</span></div></div>`).join('');
+  msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight;
+}
+
+document.getElementById('forma').onsubmit = e => {
+  e.preventDefault();
+  const i = document.getElementById('txt');
+  const v = i.value.trim();
+  if (!v) return;
+  i.value = '';
+  if (v === 'Reportar otro daño'){ reiniciarChat(); return; }
+  enviar(v);
+};
+document.getElementById('fab').onclick = () => {
+  if (!msgs.children.length) reiniciarChat();
+  abrir('chat');
+  setTimeout(() => document.getElementById('txt').focus(), 320);
+};
+
+/* ── Arranque ─────────────────────────────────────────────── */
+(async function(){
+  if (await cargarSupabase()){
+    try {
+      db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+      CONECTADO = true;
+    } catch (e) { console.error(e); }
+  }
+  await cargar();
+  filtros(); pintar();
+
+  const hdr = document.querySelector('header').offsetHeight;
+  document.getElementById('filtros').style.top = hdr + 'px';
+
+  if (!CONECTADO){
+    const a = document.getElementById('aviso');
+    a.style.top = (hdr + 54) + 'px';
+    a.innerHTML = '<b>Modo local.</b> Los reportes solo existen en este navegador. Configure Supabase en el archivo para compartir el enlace.';
+    a.classList.add('on');
+    setTimeout(() => a.classList.remove('on'), 6500);
+  }
+
+  const r = new URLSearchParams(location.search).get('caso');
+  if (r){
+    const c = CASOS.find(x => x.radicado === r);
+    if (c) setTimeout(() => abrirFicha(c), 420);
+  }
+})();
+</script>
+</body>
+</html>
