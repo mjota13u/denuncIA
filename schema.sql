@@ -33,6 +33,10 @@ create table if not exists casos (
   prioridad_explicacion text,
   umbral              integer default 20,
   prestador           text,                   -- la EMPRESA que presta: EAAB, Enel, Vanti, el operador de aseo…
+  -- ¿ya se le había pedido a quien responde que lo solucionara? Cambia la
+  -- naturaleza del caso: deja de ser una primera solicitud y pasa a ser una
+  -- omisión con fecha. Es lo que sostiene el paso a la acción popular.
+  reclamo_previo      boolean default false,
   duracion_declarada  text,
   creado_en           timestamptz default now()
 );
@@ -79,6 +83,7 @@ alter table confirmaciones add column if not exists ip_hash text;
 alter table confirmaciones add column if not exists usuario_id uuid references usuarios(id) on delete set null;
 alter table confirmaciones add column if not exists verificada boolean default false;
 alter table casos add column if not exists prestador text;
+alter table casos add column if not exists reclamo_previo boolean default false;
 
 create index if not exists idx_conf_caso on confirmaciones(caso_id);
 create index if not exists idx_conf_ip on confirmaciones(ip_hash, creado_en);

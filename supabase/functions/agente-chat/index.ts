@@ -33,7 +33,10 @@ function cors(req: Request) {
   return { ...CORS_BASE, "Access-Control-Allow-Origin": ok ? (origen || "*") : "null" };
 }
 
-const ESTADOS = ["inicio", "pedir_dir", "confirmar_dir", "riesgo", "listo"];
+const ESTADOS = [
+  "inicio", "pedir_empresa", "pedir_dir", "confirmar_dir", "confirmar_empresa",
+  "riesgo", "aviso_previo", "listo",
+];
 const CATEGORIAS = [
   "agua_dano", "agua_servicio", "energia_servicio", "semaforo", "bache",
   "alumbrado", "basuras", "anden", "arbol", "comunicaciones", "fuera_de_alcance",
@@ -55,8 +58,15 @@ function sanear(bruto: any, estadoPrevio: string) {
       requiere_confirmacion: a.requiere_confirmacion === true,
       motivo_confirmacion: a.motivo_confirmacion ? String(a.motivo_confirmacion).slice(0, 200) : null,
       pregunta_del_ciudadano: a.pregunta_del_ciudadano ? String(a.pregunta_del_ciudadano).slice(0, 200) : null,
-      // El caso solo se crea si hay categoría. Sin eso no hay nada que crear.
-      listo_para_crear: a.listo_para_crear === true && !!cat && cat !== "fuera_de_alcance" && cat !== "comunicaciones",
+      /* La empresa que presta el servicio es dato de reporte, no de adorno: a
+         ella se le radica. Se pasa tal cual la nombró el ciudadano. */
+      empresa_prestadora: a.empresa_prestadora ? String(a.empresa_prestadora).slice(0, 80) : null,
+      // "¿ya le avisaron?" — decide si el caso es una primera solicitud o una omisión con fecha.
+      reclamo_previo: a.reclamo_previo === "si" || a.reclamo_previo === "no" ? a.reclamo_previo : null,
+      /* El caso solo se crea si hay categoría. Internet SÍ crea caso: quien
+         responde es la empresa, no una entidad del Distrito, pero el reporte
+         existe — es lo que convierte una queja suelta en una caída de zona. */
+      listo_para_crear: a.listo_para_crear === true && !!cat && cat !== "fuera_de_alcance",
     },
     siguiente_estado: ESTADOS.includes(bruto?.siguiente_estado) ? bruto.siguiente_estado : estadoPrevio,
   };

@@ -1,5 +1,5 @@
 /* ════════════════════════════════════════════════════════════
-   Motor determinista — puerto del que vive en denunciA/index.html
+   Motor determinista — puerto del que vive en publicar/index.html
    (catálogo, clasificador, prestadores, geometría y prioridad).
 
    Se copia y no se importa: el front es un solo archivo que se abre
@@ -29,7 +29,13 @@ export const CAT = {
   alumbrado:        {n:'Alumbrado público',       e:'la UAESP',                   u:20, f:'dano_visible',          sla:'5 días',    ev:'foto'},
   basuras:          {n:'Residuos y basuras',      e:'la UAESP',                   u:20, f:'dano_visible',          sla:'72 horas',  ev:'foto'},
   anden:            {n:'Andén y espacio público', e:'el IDU',                     u:20, f:'dano_visible',          sla:'15 días',   ev:'foto'},
-  arbol:            {n:'Riesgo por arbolado',     e:'el Jardín Botánico',         u:20, f:'dano_visible',          sla:'7 días',    ev:'foto'}
+  arbol:            {n:'Riesgo por arbolado',     e:'el Jardín Botánico',         u:20, f:'dano_visible',          sla:'7 días',    ev:'foto'},
+  /* INTERNET Y TELEFONÍA. No es un servicio público domiciliario: lo presta un
+     operador privado y lo vigila la SIC. Pero sí se reporta —una caída de zona
+     con cincuenta vecinos del mismo operador es la evidencia que una queja
+     individual nunca consigue— y quien responde es la EMPRESA, no una entidad
+     del Distrito. Por eso hay que preguntarla siempre. */
+  comunicaciones:   {n:'Internet y telefonía',    e:'su operador',                u:20, f:'interrupcion_servicio', sla:'15 días hábiles', ev:'ninguna'}
 };
 
 /* En español "a el" y "de el" se contraen. Sin esto el bot escribe
@@ -107,6 +113,10 @@ export function empresaDe(cat, localidad, texto){
   return null;
 }
 
+/* "suba" es un barrio escrito con afán; "Suba" es una localidad. Lo que se
+   escribe en el reporte es lo que sale impreso en el documento. */
+export const bonito = t => (t || '').replace(/(^|\s|de\s)([a-záéíóúñ])/g, (m,a,b) => a + b.toUpperCase());
+
 /* ── Geografía y duplicados ───────────────────────────────── */
 export const LOCS = {
   usaquen:[4.7050,-74.0300], chapinero:[4.6486,-74.0628], 'santa fe':[4.6100,-74.0700],
@@ -123,7 +133,7 @@ export const LOCS = {
 export const RADIO = {
   agua_dano:250, agua_servicio:700, energia_servicio:700, alumbrado:150,
   basuras:100, bache:80, anden:80, semaforo:60, arbol:60,
-  gas_fuga:120, gas_servicio:700
+  gas_fuga:120, gas_servicio:700, comunicaciones:700
 };
 
 /* Haversine en metros. */

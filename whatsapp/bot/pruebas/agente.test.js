@@ -66,6 +66,34 @@ test('usa la respuesta del modelo y crea el caso cuando el análisis lo dice', a
   assert.match(t, /Va para la UAESP/);               // alumbrado responde la UAESP
 });
 
+test('internet: el modelo pide el operador y el bot lo ofrece numerado', async () => {
+  estado = 200;
+  responder = () => ({
+    respuesta: 'Entiendo, se le cayó el internet. ¿Con qué empresa tiene el servicio?',
+    analisis: { categoria:'comunicaciones', riesgo_vida:false, listo_para_crear:false, agravantes:[] },
+    siguiente_estado: 'pedir_empresa'
+  });
+
+  const est = estadoInicial(); saludo(est);
+  let t = textos(await conversar(est, 'se me cayó el internet', CTX));
+  assert.match(t, /¿Con qué empresa tiene el servicio\?/);
+  assert.match(t, /\*1\.\* Claro/);                  // en WhatsApp las opciones van numeradas
+  assert.equal(est.paso, 'pedir_empresa');
+
+  /* El operador que el modelo entendió se respeta, y el caso SÍ se crea: quien
+     responde es la empresa, no una entidad del Distrito. */
+  responder = () => ({
+    respuesta: 'Anotado, ETB en Suba.',
+    analisis: { categoria:'comunicaciones', empresa_prestadora:'ETB', localidad:'suba',
+                riesgo_vida:false, listo_para_crear:true, agravantes:[] },
+    siguiente_estado: 'listo'
+  });
+  t = textos(await conversar(est, 'ETB, en Suba', CTX));
+  assert.match(t, /Reporte DN-\d+ creado/);
+  assert.match(t, /Responde \*ETB\*/);
+  assert.match(t, /Superintendencia de Industria y Comercio/);
+});
+
 test('si la función se cae, la conversación sigue con el motor local', async () => {
   estado = 502;
   responder = () => ({ error:'modelo_no_disponible' });

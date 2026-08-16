@@ -13,6 +13,12 @@ import { CONECTADO } from './datos.js';
 const PUERTO  = Number(process.env.PORT || 3050);
 const SECRETO = process.env.WEBHOOK_SECRET || '';
 const TTL_MIN = Number(process.env.TTL_CONVERSACION_MIN || 30);
+/* La gente no escribe un párrafo: escribe "hay un hueco", enter, "en la 80",
+   enter, "es peligrosísimo". Son tres webhooks en dos segundos. Si cada uno
+   se atiende por su lado, el bot contesta tres veces y se responde a sí mismo
+   la pregunta que acaba de hacer. Esta ventana deja aterrizar la ráfaga y la
+   atiende como UN turno. */
+const AGRUPAR_MS = Number(process.env.AGRUPAR_MS || 1500);
 
 /* Estado por chat. En memoria a propósito: una conversación abandonada a
    medias no debe sobrevivir a un reinicio, y a los 30 minutos se saluda
@@ -61,6 +67,63 @@ async function responder(chatId, mensajes){
   await escribiendo(chatId, 'paused');
 }
 
+/* Un turno a la vez por chat. Sin esto, dos mensajes seguidos entran al mismo
+   tiempo a la máquina de estados: los dos la ven en 'inicio', los dos deciden
+   crear y el mismo daño queda radicado dos veces. */
+const COLAS = new Map();          // chatId -> { textos:[], ctx, corriendo }
+
+function encolar(chatId, texto, ctx){
+  let c = COLAS.get(chatId);
+  if (!c) COLAS.set(chatId, c = { textos:[], corriendo:false });
+  c.textos.push(texto);
+  c.ctx = ctx;
+  if (c.corriendo) return;        // el turno en curso los recoge al terminar
+  c.corriendo = true;
+  procesar(chatId, c)
+    .catch(e => console.error('[bot] fallo procesando', chatId, e))
+    .finally(() => { c.corriendo = false; if (!c.textos.length) COLAS.delete(chatId); });
+}
+
+/* Dónde se espera texto libre y dónde se espera UNA respuesta.
+
+   No es lo mismo contar un problema que contestar una pregunta. "Hay un hueco"
+   + "en la calle 80" es una sola frase partida en dos y hay que leerla junta.
+   Pero "sí, es correcta" + "no, nadie está en peligro" son DOS respuestas a dos
+   preguntas distintas: pegarlas se come la segunda y el bot vuelve a preguntar
+   lo que ya le contestaron. */
+const TEXTO_LIBRE = new Set(['inicio','elegir_tipo','detallar','pedir_dir','pedir_empresa','listo']);
+
+async function procesar(chatId, c){
+  while (c.textos.length){
+    /* La ráfaga se deja aterrizar antes de contestar. */
+    await dormir(AGRUPAR_MS);
+
+    const est = estadoDe(chatId);
+    const texto = (TEXTO_LIBRE.has(est.paso)
+      ? c.textos.splice(0).join('\n')      // la ráfaga entera, como una frase
+      : c.textos.shift()                   // una pregunta, una respuesta
+    ).trim();
+    if (!texto) continue;
+
+    const registro = CHATS.get(chatId);
+    try {
+      /* Primer mensaje de la conversación: se saluda igual que cuando se abre
+         el chat en la web, y ese mismo mensaje ya se procesa como reporte. */
+      if (registro.nuevo){
+        registro.nuevo = false;
+        await responder(chatId, saludo(est));
+      }
+      await responder(chatId, await conversar(est, texto, c.ctx));
+      /* Una emergencia de gas que ya traía la dirección se radica sin hacer
+         una pregunta más: el reporte va detrás de las instrucciones de salir. */
+      await responder(chatId, await continuarPendiente(est, c.ctx));
+    } catch (e) {
+      console.error('[bot] error atendiendo', chatId, e);
+      await enviarTexto(chatId, 'Tuve un problema técnico. ¿Lo intenta otra vez en un momento?').catch(()=>{});
+    }
+  }
+}
+
 async function atender(evento){
   const d = evento.data || {};
   if (evento.event !== 'message.received') return;
@@ -71,38 +134,27 @@ async function atender(evento){
   const chatId = d.from;
   if (!chatId) return;
 
-  const texto = (d.body || '').trim();
-  if (!texto){
-    // Una foto o un audio no rompen la conversación, pero tampoco la avanzan.
-    await responder(chatId, [{ texto:'Por ahora solo puedo leer texto. Cuénteme con sus palabras qué daño quiere reportar.', espera:0 }]);
-    return;
-  }
-
-  const est = estadoDe(chatId);
-  const registro = CHATS.get(chatId);
   /* El número es la identidad: WhatsApp ya lo verificó al entregar el
      mensaje. `senderPhone` aparece cuando el remitente viene con un id de
      privacidad (@lid); si no, el número está en el propio chatId. */
   const ctx = { telefono: (d.senderPhone || chatId).replace(/\D/g,'') };
 
-  try {
-    /* Primer mensaje de la conversación: se saluda igual que cuando se abre
-       el chat en la web, y ese mismo mensaje ya se procesa como reporte. */
-    if (registro.nuevo){
-      registro.nuevo = false;
-      await responder(chatId, saludo(est));
-    }
-    await responder(chatId, await conversar(est, texto, ctx));
-    /* Una emergencia de gas que ya traía la dirección se radica sin hacer
-       una pregunta más: el reporte va detrás de las instrucciones de salir. */
-    await responder(chatId, await continuarPendiente(est, ctx));
-  } catch (e) {
-    console.error('[bot] error atendiendo', chatId, e);
-    await enviarTexto(chatId, 'Tuve un problema técnico. ¿Lo intenta otra vez en un momento?').catch(()=>{});
+  const texto = (d.body || '').trim();
+  if (!texto){
+    /* Una foto o un audio no rompen la conversación, pero tampoco la avanzan.
+       Y si manda cinco fotos seguidas, se avisa una vez, no cinco. */
+    const reg = CHATS.get(chatId);
+    const ahora = Date.now();
+    if (reg && ahora - (reg.aviso || 0) < 60000) return;
+    if (reg) reg.aviso = ahora;
+    await responder(chatId, [{ texto:'Por ahora solo puedo leer texto. Cuénteme con sus palabras qué daño quiere reportar.', espera:0 }]);
+    return;
   }
+
+  encolar(chatId, texto, ctx);
 }
 
-const servidor = createServer((req, res) => {
+export const servidor = createServer((req, res) => {
   if (req.method === 'GET' && (req.url === '/salud' || req.url === '/health')){
     res.writeHead(200, {'Content-Type':'application/json'});
     return res.end(JSON.stringify({ ok:true, datos: CONECTADO ? 'supabase' : 'local', chats: CHATS.size }));

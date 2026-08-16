@@ -19,7 +19,7 @@ whatsapp/
   configurar.mjs     crea la sesión, registra el webhook y empareja el teléfono
 ```
 
-**Nada de esto toca `denunciA/`.** El front sigue siendo un archivo que se abre
+**Nada de esto toca `publicar/`.** El front sigue siendo un archivo que se abre
 con doble clic; el bot es un servicio aparte que escribe en la misma base.
 
 ---
@@ -37,7 +37,7 @@ Abra `bot/.env` y llene:
 |---|---|
 | `AGENTE_URL` | La URL de la Edge Function `agente-chat`, la misma de `index.html`. Con ella el bot piensa con el modelo; sin ella, con el motor local. |
 | `WEBHOOK_SECRET` | Una cadena larga que usted invente. Firma las entregas. |
-| `SUPABASE_URL` / `SUPABASE_ANON` | Los mismos dos valores de `denunciA/index.html`. Con ellos, lo reportado por WhatsApp sale en el mapa. Vacíos = modo local. |
+| `SUPABASE_URL` / `SUPABASE_ANON` | Los mismos dos valores de `publicar/index.html`. Con ellos, lo reportado por WhatsApp sale en el mapa. Vacíos = modo local. |
 | `URL_PUBLICA` | La URL de la web publicada. Es el enlace que el ciudadano reenvía a sus vecinos. |
 | `OPENWA_API_KEY` | La llave de administrador que OpenWA escribe en `datos-openwa/.api-key` en su primer arranque. |
 | `NUMERO_BOT` | Opcional. El número dedicado del bot, solo dígitos (`573001112233`). Si lo pone, el emparejamiento es por código y no por QR. |
@@ -110,9 +110,10 @@ Escríbale al número del bot desde otro teléfono:
 
 Contesta lo mismo que la web: entiende que es una falla del agua, **no pide
 foto** —una ausencia de servicio no se puede fotografiar—, confirma la
-localidad, pregunta por el riesgo, pide su nombre para radicar, crea el caso
-con radicado y manda lo que sigue con los plazos. Si configuró Supabase, ese
-caso ya está en el mapa.
+localidad, pregunta por el riesgo y por si **ya le avisaron** a quien responde
+—que es lo que convierte una primera solicitud en una omisión con fecha—, pide
+su nombre para radicar, crea el caso con radicado y manda lo que sigue con los
+plazos. Si configuró Supabase, ese caso ya está en el mapa.
 
 Vale la pena probar también:
 
@@ -122,6 +123,16 @@ Ahí no hay conversación: **primero la línea 164 y las instrucciones de salir*
 y el reporte entra escalado sin esperar confirmaciones de vecinos. Es la única
 categoría que no negocia nada, y el bot no consulta ni al modelo para
 responderla — 13 segundos de espera son 13 segundos de alguien adentro.
+
+Y una tercera, que es donde se ve el flujo nuevo:
+
+> *No tengo internet desde el lunes*
+
+Internet y telefonía **sí abren caso**, aunque no haya entidad del Distrito
+detrás: quien responde es la empresa. Por eso lo primero que pregunta es con
+qué operador tiene el servicio —sin ese dato el plazo, la ventanilla y la
+compensación no se pueden decir— y si contesta *"no sé"*, le dice dónde
+encontrarlo en vez de seguir con un dato inventado.
 
 ---
 
@@ -148,11 +159,33 @@ categoría o una regla en `index.html`, hay que cambiarla también aquí. Es el
 único punto de mantenimiento doble y está cubierto por las pruebas:
 
 ```bash
-cd bot && npm run prueba     # 11 pruebas, sin WhatsApp y sin Supabase
+cd bot && npm run prueba     # 23 pruebas, sin WhatsApp y sin Supabase
 ```
 
 Cubren el camino con modelo (con un doble de la Edge Function), la caída del
-modelo, el gas, internet, el antiduplicado y el reporte de agua de la demo.
+modelo, el gas, internet, las basuras, el antiduplicado, el reporte de agua de
+la demo y —contra una pasarela OpenWA de mentiras— los mensajes seguidos.
+
+### Los mensajes seguidos
+
+Nadie escribe un párrafo por WhatsApp. Escribe *"buenas"*, enter, *"hay un
+hueco"*, enter, *"en la calle 80"*. Son tres entregas del webhook en dos
+segundos, cada una por su propia conexión.
+
+El bot atiende **un turno a la vez por chat** (una cola en `servidor.js`) y
+espera `AGRUPAR_MS` antes de contestar. Con eso:
+
+- Donde se espera que la persona **cuente** algo —`inicio`, `pedir_dir`,
+  `pedir_empresa`— la ráfaga se lee **junta**, como la frase que es. Así
+  "hay un hueco" + "en la calle 80" no produce un "no le entendí".
+- Donde se espera que **conteste** —`confirmar_dir`, `riesgo`,
+  `aviso_previo`— los mensajes se atienden **de a uno**: son dos respuestas a
+  dos preguntas, y pegarlas se comería la segunda.
+
+Y si la persona escribe algo que no es ni sí ni no, el bot **repregunta una
+vez** con las opciones numeradas en vez de asumir. Cuando de plano no entiende
+de qué se trata, no se disculpa dos veces: ofrece el menú de servicios y sigue
+desde ahí.
 
 ### Lo mismo, dicho para WhatsApp
 
