@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# El mapa es público por definición: que lo indexen ayuda a que un vecino
+# encuentre el caso de su cuadra buscando la dirección.

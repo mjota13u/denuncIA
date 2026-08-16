@@ -1,0 +1,5 @@
+# Enlace bonito para compartir un caso: avisa.netlify.app/caso/AV-1048
+/caso/*   /index.html?caso=:splat   200
+
+# Cualquier otra ruta cae en la app, no en un 404.
+/*        /index.html               200
