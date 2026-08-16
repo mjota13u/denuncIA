@@ -1,0 +1,90 @@
+# denuncIA — WhatsApp
+#
+#   openwa  → la pasarela (repo rmyndharis/OpenWA, clonado en ./OpenWA)
+#   bot     → el servicio que corre la misma conversación de la web
+#
+# Levantar:  docker compose up -d --build
+# Emparejar: node configurar.mjs   (crea la sesión, registra el webhook y saca el QR)
+
+services:
+  openwa:
+    build:
+      context: ./OpenWA
+      dockerfile: Dockerfile
+    container_name: denuncia-openwa
+    restart: unless-stopped
+    # El panel queda solo en el equipo: expone el QR y las claves.
+    ports:
+      - '127.0.0.1:2785:2785'
+    environment:
+      - NODE_ENV=production
+      - PORT=2785
+      - HOME=/tmp
+      - XDG_CONFIG_HOME=/tmp/.config
+      - XDG_CACHE_HOME=/tmp/.cache
+      - LOG_LEVEL=info
+      # whatsapp-web.js: el motor por defecto de OpenWA. Corre un Chromium por
+      # sesión — de ahí el mem_limit y el pids_limit de más abajo.
+      - ENGINE_TYPE=whatsapp-web.js
+      - DATABASE_TYPE=sqlite
+      - DATABASE_SYNCHRONIZE=true
+      # El perfil de Chromium vive en el volumen: sin esto habría que volver a
+      # emparejar el teléfono cada vez que se recrea el contenedor.
+      - SESSION_DATA_PATH=/app/data/sessions
+      - PUPPETEER_HEADLESS=true
+      # El contenedor ya es la frontera de aislamiento (rootfs de solo lectura,
+      # sin capacidades), así que Chromium corre sin su propio sandbox.
+      # --disable-dev-shm-usage evita el /dev/shm de 64 MB que trae Docker.
+      - PUPPETEER_ARGS=--no-sandbox,--disable-setuid-sandbox,--disable-dev-shm-usage,--disable-gpu
+      - STORAGE_TYPE=local
+      - STORAGE_LOCAL_PATH=/app/data/media
+      - PLUGINS_DIR=/app/data/plugins
+      # Tras un reinicio la sesión ya emparejada vuelve sola; si no, hay que
+      # volver a escanear el QR cada vez que se recrea el contenedor.
+      - AUTO_START_SESSIONS=true
+      # El guardia anti-SSRF bloquea por defecto las entregas a direcciones
+      # privadas — y el bot vive en la red interna de compose. Sin esta
+      # excepción el webhook se registra pero nunca entrega nada.
+      - SSRF_ALLOWED_HOSTS=bot
+      - WEBHOOK_TIMEOUT=10000
+    volumes:
+      - ./datos-openwa:/app/data
+    # Misma postura de seguridad que el compose que trae el repo.
+    security_opt:
+      - 'no-new-privileges:true'
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    read_only: true
+    # Chromium escribe en $HOME y en las rutas XDG, que apuntan a este tmpfs.
+    tmpfs:
+      - /tmp
+    # Chromium corre varios procesos por sesión (navegador, renderer, GPU, zygote):
+    # 2048 PIDs y 2 GB son el techo que recomienda el propio repo para este motor.
+    pids_limit: 2048
+    mem_limit: 2g
+    stop_grace_period: 45s
+
+  bot:
+    build:
+      context: ./bot
+    container_name: denuncia-bot
+    restart: unless-stopped
+    depends_on:
+      - openwa
+    env_file:
+      - ./bot/.env
+    environment:
+      # Dentro de la red de compose la pasarela se llama por su nombre de servicio.
+      - OPENWA_URL=http://openwa:2785
+      - PORT=3050
+    volumes:
+      - ./datos-bot:/app/data
+    # No publica puertos: solo lo llama OpenWA desde la red interna.
+    expose:
+      - '3050'

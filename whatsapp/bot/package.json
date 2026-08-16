@@ -1,0 +1,12 @@
+{
+  "name": "denuncia-wa-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Agente de WhatsApp de denuncIA: la misma conversación del chat de la web, sobre la pasarela OpenWA",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/servidor.js",
+    "prueba": "node --test 'pruebas/*.test.js'"
+  }
+}

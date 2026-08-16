@@ -1,0 +1,12 @@
+# La pasarela se clona, no se versiona: es un repo aparte.
+whatsapp/OpenWA/
+
+# Datos y secretos del bot de WhatsApp
+whatsapp/datos-openwa/
+whatsapp/datos-bot/
+whatsapp/qr.png
+whatsapp/bot/.env
+whatsapp/bot/data/
+
+node_modules/
+.DS_Store
