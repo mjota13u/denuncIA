@@ -8,8 +8,10 @@ mismo mapa.
 whatsapp/
   OpenWA/            la pasarela de WhatsApp (github.com/rmyndharis/OpenWA)
   bot/               el agente: la conversación de denuncIA
-    src/motor.js         clasificador y extracción — copia literal de index.html
-    src/conversacion.js  la máquina de estados del chat
+    src/agente.js        habla con la Edge Function agente-chat — el mismo modelo de la web
+    src/motor.js         el respaldo determinista: catálogo, clasificador, prestadores, duplicados
+    src/conversacion.js  la conversación, escrita para WhatsApp
+    src/identidad.js     quién es cada número (el celular ya viene verificado)
     src/datos.js         Supabase, o archivo local si no hay credenciales
     src/openwa.js        cliente de la API de la pasarela
     src/servidor.js      recibe el webhook y responde
@@ -33,6 +35,7 @@ Abra `bot/.env` y llene:
 
 | Variable | Qué poner |
 |---|---|
+| `AGENTE_URL` | La URL de la Edge Function `agente-chat`, la misma de `index.html`. Con ella el bot piensa con el modelo; sin ella, con el motor local. |
 | `WEBHOOK_SECRET` | Una cadena larga que usted invente. Firma las entregas. |
 | `SUPABASE_URL` / `SUPABASE_ANON` | Los mismos dos valores de `denunciA/index.html`. Con ellos, lo reportado por WhatsApp sale en el mapa. Vacíos = modo local. |
 | `URL_PUBLICA` | La URL de la web publicada. Es el enlace que el ciudadano reenvía a sus vecinos. |
@@ -53,25 +56,51 @@ Chromium por sesión dentro del contenedor. Por eso el contenedor tiene 2 GB y
 2048 PIDs, y por eso el perfil del navegador se guarda en `datos-openwa/sessions`
 — si esa carpeta se borra, hay que volver a emparejar.
 
-## Paso 3 — Empareje el teléfono
+## Paso 3 — Empareje el teléfono con el QR
 
 Con `OPENWA_API_KEY` ya puesta en `bot/.env`, reinicie el bot y corra el script:
 
 ```bash
 docker compose restart bot
-node configurar.mjs --numero 573001112233   # el número dedicado del bot
+node configurar.mjs
 ```
 
-El script crea la sesión `denuncia`, registra el webhook contra el bot, arranca
-la sesión y devuelve un **código de 8 caracteres**. En ese teléfono:
-**WhatsApp → Ajustes → Dispositivos vinculados → Vincular un dispositivo →
-Vincular con número de teléfono**, y escriba el código.
+Crea la sesión `denuncia`, registra el webhook contra el bot, arranca la sesión
+y deja el código en dos archivos:
 
-Si prefiere el QR, corra `node configurar.mjs` sin argumentos: guarda la imagen
-en `qr.png` para escanearla desde la misma pantalla.
+```bash
+xdg-open qr.html     # ábralo en el navegador y déjelo abierto
+```
 
-> El código dura un par de minutos y el QR menos de uno. Si expira, vuelva a
-> correr el script.
+Ahora, **en el teléfono del bot**: WhatsApp → *Ajustes* → *Dispositivos
+vinculados* → *Vincular un dispositivo*, y apunte al QR de la pantalla.
+
+> El QR de WhatsApp caduca en menos de un minuto. Por eso el script **se
+> queda corriendo**: renueva `qr.png` cada vez que OpenWA lo cambia y la página
+> `qr.html` se recarga sola cada 3 segundos. Escanee el que esté en pantalla,
+> sin prisa. La terminal avisa `✔ Emparejado` cuando el teléfono queda
+> vinculado, y ahí termina.
+
+Si prefiere no usar cámara, `node configurar.mjs --numero 57XXXXXXXXXX`
+entrega un código de 8 caracteres para escribir en el teléfono
+(*Vincular con número de teléfono*).
+
+### Cambiar el número vinculado
+
+```bash
+node configurar.mjs --desvincular            # desvincula y muestra el QR nuevo
+node configurar.mjs --desvincular --numero 57XXXXXXXXXX   # …o por código
+```
+
+Arranca la sesión —desvincular es una operación de red y necesita el motor
+vivo—, le pide a WhatsApp que quite el dispositivo, borra las credenciales y
+empareja el número nuevo. Los casos ya creados no se tocan: viven en la base,
+no en la sesión.
+
+Si el script avisa que WhatsApp no confirmó la desvinculación, quite
+**OpenWA** a mano en el teléfono viejo: *Ajustes → Dispositivos vinculados*.
+Las conversaciones a medias se pierden en el cambio, porque viven en la memoria
+del bot; las que estaban en curso vuelven a empezar con el saludo.
 
 ## Paso 4 — Pruébelo
 
@@ -81,51 +110,86 @@ Escríbale al número del bot desde otro teléfono:
 
 Contesta lo mismo que la web: entiende que es una falla del agua, **no pide
 foto** —una ausencia de servicio no se puede fotografiar—, confirma la
-localidad, pregunta por el riesgo, crea el caso con radicado y manda la ruta
-con los plazos. Si configuró Supabase, ese caso ya está en el mapa.
+localidad, pregunta por el riesgo, pide su nombre para radicar, crea el caso
+con radicado y manda lo que sigue con los plazos. Si configuró Supabase, ese
+caso ya está en el mapa.
+
+Vale la pena probar también:
+
+> *Huele a gas en el edificio, calle 45 con carrera 20*
+
+Ahí no hay conversación: **primero la línea 164 y las instrucciones de salir**,
+y el reporte entra escalado sin esperar confirmaciones de vecinos. Es la única
+categoría que no negocia nada, y el bot no consulta ni al modelo para
+responderla — 13 segundos de espera son 13 segundos de alguien adentro.
 
 ---
 
 ## Cómo se mantiene la paridad con la web
 
-`bot/src/motor.js` es una **copia literal** de las líneas 394-512 de
-`denunciA/index.html`: el catálogo de categorías, las palabras clave, las
-avenidas, el cálculo de prioridad. Se copió en vez de importarse porque el
-front es un solo archivo sin build ni módulos, que se abre con doble clic.
+La paridad es de **comportamiento**, no de texto. El bot hace las mismas
+preguntas, en el mismo orden, con las mismas decisiones duras; la redacción
+está escrita para WhatsApp, que se lee en la calle y con el pulgar.
 
-**Si cambia una palabra clave, un umbral o una frase en `index.html`, hay que
-cambiarla también aquí.** Es el único punto de mantenimiento doble, y está
-cubierto por las pruebas:
+**Piensan con la misma cabeza.** `bot/src/agente.js` llama a la *misma* Edge
+Function `agente-chat` que usa `index.html`, con el mismo contrato
+(`mensajes`, `estado`, `datos` → `respuesta`, `analisis`, `siguiente_estado`).
+El bot no tiene llave del proveedor ni prompt propio: cambiar
+`prompt-agente-web.txt` cambia las dos conversaciones a la vez.
+
+**Y tienen el mismo respaldo.** Si la función no está configurada, tarda más de
+13 segundos o falla, entra `bot/src/motor.js`, que es el clasificador
+determinista de `index.html` (sujeto + ausencia/daño/calidad, prestadores,
+antiduplicado, prioridad). El ciudadano no ve ningún error.
+
+**El motor está duplicado a propósito.** El front es un solo archivo sin build
+ni módulos, así que no hay de dónde importarlo. Si cambia un umbral, una
+categoría o una regla en `index.html`, hay que cambiarla también aquí. Es el
+único punto de mantenimiento doble y está cubierto por las pruebas:
 
 ```bash
-cd bot && npm run prueba
+cd bot && npm run prueba     # 11 pruebas, sin WhatsApp y sin Supabase
 ```
 
-Las cinco pruebas recorren la conversación completa sin WhatsApp y sin
-Supabase, incluida la del video: agua en Kennedy, sin pedir foto.
+Cubren el camino con modelo (con un doble de la Edge Function), la caída del
+modelo, el gas, internet, el antiduplicado y el reporte de agua de la demo.
 
-### Lo que sí cambia respecto de la web
+### Lo mismo, dicho para WhatsApp
 
 | Web | WhatsApp | Por qué |
 |---|---|---|
-| HTML (`<b>`, `<em>`) | `*negrita*`, `_cursiva_` | Es el formato de WhatsApp. |
+| HTML (`<b>`, `<em>`) y viñetas | `*negrita*`, `_cursiva_`, mensajes cortos | Es lo que este canal sabe mostrar. |
 | Botones de respuesta rápida | Opciones numeradas (`*1.*`, `*2.*`) | No hay botones; se acepta el número **y** el texto completo. |
-| Botones "Compartir" y "Ver en el mapa" | Un mensaje suelto con el enlace `?caso=DN-…` | En WhatsApp el enlace *es* el botón: se reenvía tal cual al grupo de vecinos. |
+| Botones "Compartir" y "Ver en el mapa" | Un mensaje suelto, listo para reenviar | En WhatsApp el enlace *es* el botón. |
+| Tarjeta del caso | El radicado y el lugar dentro del mensaje | Una tarjeta no existe aquí; el radicado sí tiene que verse. |
 | La conversación vive mientras la pestaña esté abierta | Se reinicia a los 30 minutos sin actividad (`TTL_CONVERSACION_MIN`) | Retomar una frase que el ciudadano ya olvidó es peor que volver a saludar. |
 
-También hereda un defecto de `index.html`: `duracionDe()` prueba `dia`/`día`
-antes que sus plurales, así que "2 días" se lee como "2 día". Se conservó a
-propósito para que las dos conversaciones digan lo mismo; el día que se corrija,
-hay que corregirlo en los dos archivos (mover `dias|días` antes de `dia|día`).
+### La diferencia de fondo: la identidad
+
+La web pide nombre **y celular**, y verifica el celular con un código: es lo
+que convierte "50 clics" en "50 personas".
+
+En WhatsApp el celular ya está verificado — el mensaje llega desde él y el
+canal lo comprobó al vincularlo. Mandar un código sería pedirle a la persona
+que demuestre algo que el sistema ya sabe. Así que el bot **solo pregunta el
+nombre**, una vez, y en el mismo momento en que la web lo pide: cuando ya hay
+algo que radicar, nunca en el primer mensaje. Queda guardado para las próximas
+conversaciones (`data/usuarios.json`, con el teléfono hasheado) y se replica en
+la tabla `usuarios` cuando hay Supabase.
+
+Por lo mismo, la **huella** de las confirmaciones aquí es el número hasheado y
+no un valor del navegador: un dispositivo se puede vaciar, un número no.
 
 ### Lo que el bot no hace todavía
 
-- **Fotos y videos.** El bot avisa qué evidencia corresponde, igual que la web,
-  pero aún no recibe archivos: la web tampoco los sube (`Storage` está pendiente
-  en `denunciA/LEEME.md`). Cuando exista el bucket, se recibe el `media` del
-  webhook y se sube ahí.
-- **Confirmar por WhatsApp.** Hoy se confirma abriendo el enlace del caso en la
-  web, que es donde vive el antifraude por huella de dispositivo.
+- **Fotos, videos y notas de voz.** El bot dice qué evidencia corresponde, igual
+  que la web, pero aún no recibe archivos: la web tampoco los sube (`Storage`
+  sigue pendiente). Cuando exista el bucket, se toma el `media` del webhook.
+- **Documentos.** El derecho de petición y la firma con cédula viven en la web;
+  desde WhatsApp se llega a ellos por el enlace del caso.
+- **Confirmar un caso ajeno por chat.** Se confirma abriendo el enlace. Lo que
+  sí hace el bot es sumar la confirmación cuando alguien reporta un daño que ya
+  estaba reportado — que es el caso frecuente.
 
 ---
 

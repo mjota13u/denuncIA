@@ -6,7 +6,7 @@
    ════════════════════════════════════════════════════════════ */
 import { createServer } from 'node:http';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { conversar, saludo, estadoInicial } from './conversacion.js';
+import { conversar, saludo, estadoInicial, continuarPendiente } from './conversacion.js';
 import { enviarTexto, escribiendo } from './openwa.js';
 import { CONECTADO } from './datos.js';
 
@@ -80,6 +80,10 @@ async function atender(evento){
 
   const est = estadoDe(chatId);
   const registro = CHATS.get(chatId);
+  /* El número es la identidad: WhatsApp ya lo verificó al entregar el
+     mensaje. `senderPhone` aparece cuando el remitente viene con un id de
+     privacidad (@lid); si no, el número está en el propio chatId. */
+  const ctx = { telefono: (d.senderPhone || chatId).replace(/\D/g,'') };
 
   try {
     /* Primer mensaje de la conversación: se saluda igual que cuando se abre
@@ -88,7 +92,10 @@ async function atender(evento){
       registro.nuevo = false;
       await responder(chatId, saludo(est));
     }
-    await responder(chatId, await conversar(est, texto));
+    await responder(chatId, await conversar(est, texto, ctx));
+    /* Una emergencia de gas que ya traía la dirección se radica sin hacer
+       una pregunta más: el reporte va detrás de las instrucciones de salir. */
+    await responder(chatId, await continuarPendiente(est, ctx));
   } catch (e) {
     console.error('[bot] error atendiendo', chatId, e);
     await enviarTexto(chatId, 'Tuve un problema técnico. ¿Lo intenta otra vez en un momento?').catch(()=>{});
