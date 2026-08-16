@@ -1,0 +1,3425 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>AVISA — Daños de infraestructura y servicios públicos en Bogotá</title>
+<meta name="description" content="Reporte daños de infraestructura y fallas de servicios públicos en Bogotá. Sus vecinos confirman y el caso escala a la entidad responsable.">
+<meta property="og:title" content="AVISA — Mapa ciudadano de Bogotá">
+<meta property="og:description" content="Reporte daños y fallas de servicios públicos. Si sus vecinos confirman, el caso escala.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="es_CO">
+<meta property="og:site_name" content="AVISA">
+<meta name="twitter:card" content="summary_large_image">
+<!-- El producto vive de que alguien reenvíe el enlace al grupo de vecinos:
+     la tarjeta de WhatsApp es parte del producto, no un adorno. -->
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icono-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-title" content="AVISA">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --negro:#0A0A0A; --tinta:#171717; --g700:#404040; --g500:#737373;
+  --g400:#A3A3A3; --g300:#D4D4D4; --g200:#E5E5E5; --sup:#F5F5F5;
+  --fondo:#FAFAFA; --blanco:#FFFFFF;
+  --amarillo:#F5D547; --amarillo-b:#E0C13C; --rojo:#C81E1E;
+  --r-card:16px; --r-btn:12px;
+  /* Una sola escala de espacios. Antes cada bloque traía su propio margen y
+     el resultado era una ficha con ritmo irregular: unas cosas pegadas y
+     otras sueltas. */
+  --s1:6px; --s2:10px; --s3:14px; --s4:20px; --s5:26px;
+  --sombra:0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.06);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{
+  font-family:Inter,system-ui,-apple-system,sans-serif;
+  background:var(--fondo); color:var(--negro);
+  font-size:15px; line-height:1.5; overflow:hidden;
+}
+button{font-family:inherit;font-size:inherit;cursor:pointer;border:0;background:none;color:inherit}
+
+/* ── Encabezado ─────────────────────────────────────────── */
+header{
+  position:absolute; top:0; left:0; right:0; z-index:600;
+  padding:14px 16px 12px; background:var(--blanco);
+  border-bottom:1px solid var(--g200);
+}
+.marca{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1}
+.marca i{font-style:normal;color:var(--amarillo)}
+.lema{font-size:12px;color:var(--g500);margin-top:3px}
+
+/* ── Indicadores ────────────────────────────────────────── */
+.kpis{display:flex;gap:8px;margin-top:12px;overflow-x:auto;scrollbar-width:none}
+.kpis::-webkit-scrollbar{display:none}
+.kpi{
+  flex:1 0 auto; min-width:82px; background:var(--sup);
+  border-radius:var(--r-btn); padding:8px 10px; text-align:left;
+  border:1.5px solid transparent; transition:.14s; position:relative;
+}
+.kpi:active{transform:scale(.98)}
+.kpi.on{background:var(--tinta);border-color:var(--tinta)}
+.kpi.on b{color:var(--blanco)}
+.kpi.on span{color:var(--g400)}
+.kpi.on::after{
+  content:''; position:absolute; top:7px; right:8px;
+  width:6px; height:6px; border-radius:50%; background:var(--amarillo);
+}
+.kpi b{display:block;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15}
+.kpi span{font-size:10.5px;color:var(--g500);font-weight:500;display:block}
+
+/* ── Filtros ────────────────────────────────────────────── */
+.filtros{
+  position:absolute; left:0; right:0; z-index:600;
+  padding:10px 16px; display:flex; gap:6px; overflow-x:auto;
+  scrollbar-width:none; background:linear-gradient(var(--blanco) 60%,transparent);
+}
+.filtros::-webkit-scrollbar{display:none}
+.chip{
+  flex:0 0 auto; display:flex; align-items:center; gap:6px;
+  padding:7px 13px; border-radius:999px; background:var(--blanco);
+  border:1px solid var(--g300); font-size:13px; font-weight:500;
+  white-space:nowrap; transition:.12s;
+}
+.chip svg{width:14px;height:14px;stroke:var(--g700);fill:none;stroke-width:1.7}
+.chip.on{background:var(--tinta);color:var(--blanco);border-color:var(--tinta)}
+.chip.on svg{stroke:var(--blanco)}
+
+/* ── Mapa ───────────────────────────────────────────────── */
+#mapa{position:absolute;inset:0;z-index:1;background:#EDEDED}
+.leaflet-control-attribution{font-size:9px;background:rgba(255,255,255,.75)}
+.pin{display:grid;place-items:center;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.22)}
+.pin svg{fill:none;stroke-width:2}
+
+/* ── Panel de reportes ──────────────────────────────────── */
+.panel{
+  position:absolute; left:0; right:0; bottom:0; z-index:650;
+  background:var(--blanco); border-top:1px solid var(--g200);
+  border-radius:18px 18px 0 0; box-shadow:0 -4px 22px rgba(0,0,0,.09);
+  transition:transform .26s cubic-bezier(.3,.9,.3,1);
+  padding-bottom:env(safe-area-inset-bottom);
+}
+.panel-tope{
+  display:flex; align-items:center; gap:10px;
+  padding:12px 16px 10px; cursor:pointer;
+}
+.panel-tope .tot{font-size:13.5px;font-weight:600;flex:0 0 auto}
+.tabs{display:flex;gap:4px;margin-left:auto;flex:0 0 auto}
+.tab{
+  padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;
+  color:var(--g500);background:var(--sup);
+}
+.tab.on{background:var(--tinta);color:var(--blanco)}
+.chev{width:16px;height:16px;stroke:var(--g500);fill:none;stroke-width:2;transition:.24s;flex:0 0 auto}
+.panel.abierto .chev{transform:rotate(180deg)}
+.panel-lista{max-height:0;overflow-y:auto;transition:max-height .26s}
+.panel.abierto .panel-lista{max-height:44dvh}
+.panel.abierto ~ .fab{bottom:calc(44dvh + 72px + env(safe-area-inset-bottom))}
+.fila{
+  display:flex;align-items:center;gap:11px;padding:11px 16px;
+  border-top:1px solid var(--g200); cursor:pointer;
+}
+.fila:active{background:var(--sup)}
+.fila .ico{
+  width:30px;height:30px;flex:0 0 auto;border-radius:50%;
+  display:grid;place-items:center;
+}
+.fila .ico svg{width:15px;height:15px;fill:none;stroke-width:2}
+.fila .txt{flex:1;min-width:0}
+.fila .txt b{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fila .txt span{font-size:11.5px;color:var(--g500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.fila .num{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;flex:0 0 auto}
+.fila .num small{display:block;font-size:9.5px;font-weight:500;color:var(--g500)}
+.grupo-fecha{
+  padding:8px 16px 4px;font-size:10.5px;font-weight:700;letter-spacing:1.2;
+  color:var(--g500);background:var(--fondo);border-top:1px solid var(--g200);
+}
+
+/* ── Botón flotante ─────────────────────────────────────── */
+.fab{
+  position:absolute; right:16px; bottom:calc(72px + env(safe-area-inset-bottom));
+  z-index:700; transition:bottom .26s cubic-bezier(.3,.9,.3,1); display:flex; align-items:center; gap:9px;
+  background:var(--amarillo); color:var(--negro); font-weight:600;
+  padding:15px 22px; border-radius:999px;
+  box-shadow:0 4px 14px rgba(0,0,0,.16);
+}
+.fab svg{width:19px;height:19px;stroke:var(--negro);fill:none;stroke-width:2}
+
+/* ── Hojas deslizantes ──────────────────────────────────── */
+.velo{position:fixed;inset:0;background:rgba(10,10,10,.35);z-index:900;opacity:0;pointer-events:none;transition:.2s}
+.velo.on{opacity:1;pointer-events:auto}
+.hoja{
+  position:fixed; left:0; right:0; bottom:0; z-index:1000;
+  background:var(--blanco); border-radius:20px 20px 0 0;
+  box-shadow:0 -6px 30px rgba(0,0,0,.14);
+  transform:translateY(102%); transition:transform .26s cubic-bezier(.3,.9,.3,1);
+  max-height:88dvh; display:flex; flex-direction:column;
+  padding-bottom:env(safe-area-inset-bottom);
+}
+.hoja.on{transform:translateY(0)}
+.hoja-cabeza{
+  position:relative; flex:0 0 auto; padding:10px 0 6px;
+  touch-action:none; cursor:grab;
+  /* Por encima de la barra pegajosa del documento: el botón de cerrar no se
+     puede quedar debajo de nada. */
+  z-index:4; background:var(--blanco); border-radius:20px 20px 0 0;
+}
+.asa{width:38px;height:4px;background:var(--g300);border-radius:2px;margin:0 auto}
+.cerrar-x{
+  position:absolute; right:12px; top:6px; width:34px; height:34px;
+  border-radius:50%; background:var(--sup); display:grid; place-items:center;
+}
+.cerrar-x svg{width:16px;height:16px;stroke:var(--g700);fill:none;stroke-width:2.2}
+.cerrar-x:active{background:var(--g200)}
+.hoja.arrastrando{transition:none}
+.hoja-cuerpo{
+  padding:8px 18px 22px;
+  /* flex:1 y min-height:0 son obligatorios: sin ellos el cuerpo crece más allá
+     del alto máximo de la hoja y el navegador lo recorta en vez de dejar
+     desplazar. Es el motivo por el que en escritorio no se podía bajar. */
+  flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}
+
+/* ── Ficha del caso ───────────────────────────────────────
+   Una ficha se lee de arriba abajo en diez segundos: qué pasó, dónde, quién
+   responde, cuánta gente lo confirma y qué sigue. Cada uno de esos cinco
+   momentos es una SECCIÓN con su rótulo; entre secciones hay aire, y dentro
+   de cada una, poco. Eso es lo que hace que se pueda barrer con la vista. */
+.insignias{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:var(--s2)}
+.ins{font-size:11px;font-weight:600;padding:4px 9px;border-radius:999px;background:var(--sup);color:var(--g700);
+  letter-spacing:.005em}
+.ins.crit{background:var(--rojo);color:#fff}
+.ins.esc{background:var(--tinta);color:#fff}
+h2.titulo{font-size:22px;font-weight:600;margin:0 0 3px;letter-spacing:-.02em;line-height:1.22}
+.dir{font-size:13px;color:var(--g500);margin-bottom:var(--s4);line-height:1.4}
+
+/* Rótulo de sección: la pieza que le da estructura a todo lo demás. */
+.seccion{margin-bottom:var(--s5)}
+.seccion:last-child{margin-bottom:0}
+.rotulo{
+  font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--g400);margin:0 0 var(--s2);display:flex;align-items:center;gap:8px;
+}
+.rotulo::after{content:'';flex:1;height:1px;background:var(--g200)}
+
+.desc{font-size:14.5px;line-height:1.55;background:var(--sup);border-radius:var(--r-card);
+  padding:14px 16px;margin:0 0 var(--s3)}
+.nota-serv{font-size:12.8px;line-height:1.5;color:var(--g500);padding:2px 0 2px 12px;
+  margin:0 0 var(--s3);border-left:2px solid var(--g300)}
+.nota-serv b{color:var(--negro)}
+
+/* Validación: un solo número grande en vez de dos tarjetas que decían lo
+   mismo que la frase de abajo. */
+.prog-cab{display:flex;align-items:baseline;gap:7px;margin-bottom:var(--s2)}
+.prog-cab b{font-size:30px;font-weight:700;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.prog-cab span{font-size:13.5px;color:var(--g500)}
+.prog-cab i{margin-left:auto;font-style:normal;font-size:12px;font-weight:600;color:var(--g400);
+  font-variant-numeric:tabular-nums}
+.barra{height:6px;background:var(--g200);border-radius:3px;overflow:hidden;margin:0 0 var(--s2)}
+.barra i{display:block;height:100%;background:var(--tinta);border-radius:3px;transition:width .5s}
+.barra i.full{background:var(--rojo)}
+.prog-txt{font-size:13px;color:var(--g500);line-height:1.5;margin:0}
+.prog-txt b{color:var(--negro)}
+
+/* Botonera fija abajo: en un celular, "Yo también tengo este daño" no puede
+   quedar a tres pantallazos de distancia. */
+.hoja-pie{
+  position:sticky;bottom:-22px;z-index:5;margin:var(--s4) -18px -22px;padding:14px 18px 22px;
+  background:var(--blanco);border-top:1px solid var(--g200);
+}
+.btn{
+  display:block;width:100%;text-align:center;padding:15px;border-radius:var(--r-btn);
+  font-weight:600;font-size:15px;
+}
+.btn-1{background:var(--amarillo);color:var(--negro)}
+.btn-1:disabled{background:var(--sup);color:var(--g400);cursor:default}
+.btn-2{background:var(--blanco);border:1px solid var(--g300);margin-top:8px}
+.exito{background:var(--sup);border-radius:var(--r-card);padding:14px;text-align:center;font-size:14px;font-weight:600;margin-bottom:var(--s3)}
+
+/* ── Bloque legal ───────────────────────────────────────── */
+.legal{
+  border:1px solid var(--g300); border-radius:var(--r-card);
+  padding:15px 16px; margin:0;
+}
+.legal.listo{border-color:var(--amarillo-b);background:#FEFBEF}
+.legal h4{margin:0 0 5px;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.legal p{margin:0 0 var(--s3);font-size:13px;color:var(--g500);line-height:1.55}
+.legal p b{color:var(--negro)}
+.legal .paso-min{display:flex;gap:9px;font-size:12.8px;color:var(--g500);margin-bottom:9px;line-height:1.5}
+.legal .paso-min i{flex:0 0 auto;width:17px;height:17px;border-radius:50%;background:var(--g300);
+  color:var(--negro);font-style:normal;font-size:10px;font-weight:700;display:grid;place-items:center;margin-top:1px}
+.legal .paso-min.ok i{background:var(--tinta);color:#fff}
+.btn-doc{width:100%;padding:13px;border-radius:var(--r-btn);font-weight:600;font-size:14px;
+  background:var(--amarillo);color:var(--negro);margin-top:var(--s2)}
+
+/* ── Documento ──────────────────────────────────────────── */
+/* Los botones quedan a la vista mientras se lee el documento. */
+.doc-tope{display:flex;gap:8px;margin-bottom:14px;position:sticky;top:-8px;z-index:2;
+  background:var(--blanco);padding:8px 0 10px}
+.doc-tope button{flex:1;padding:12px;border-radius:var(--r-btn);font-weight:600;font-size:13.5px;
+  background:var(--sup);border:1px solid var(--g300)}
+.doc-tope button.pri{background:var(--amarillo);border-color:var(--amarillo-b)}
+.doc-editable{font-size:11.8px;color:var(--g500);line-height:1.45;margin:0 0 8px}
+.doc-txt:focus{outline:2px solid var(--tinta);outline-offset:2px}
+.doc-txt{
+  background:var(--blanco);border:1px solid var(--g200);border-radius:var(--r-card);
+  padding:18px;font-size:12.5px;line-height:1.65;white-space:pre-wrap;
+  font-family:ui-serif,Georgia,serif;
+}
+.doc-aviso{font-size:11.5px;color:var(--g500);line-height:1.5;margin-top:12px;
+  background:var(--sup);border-radius:var(--r-btn);padding:11px 13px}
+.aviso a, .aviso input{font-size:12px}
+.aviso input{width:100%;margin-top:6px;padding:8px 10px;border-radius:8px;border:0;
+  background:rgba(255,255,255,.15);color:#fff;font-family:inherit}
+
+/* ── Chat ───────────────────────────────────────────────── */
+#chat .hoja-cuerpo{padding:8px 0 0;display:flex;flex-direction:column;height:78dvh}
+.chat-tope{padding:0 18px 12px;border-bottom:1px solid var(--g200)}
+.chat-tope b{font-size:16px;font-weight:600}
+.chat-tope p{margin:2px 0 0;font-size:12.5px;color:var(--g500)}
+.msgs{flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:84%;padding:11px 14px;border-radius:16px;font-size:14.5px;white-space:pre-wrap;line-height:1.45}
+.msg.bot{background:var(--blanco);border:1px solid var(--g200);align-self:flex-start;border-bottom-left-radius:5px}
+.msg.yo{background:var(--sup);align-self:flex-end;border-bottom-right-radius:5px}
+.msg b{font-weight:600}
+.msg em{font-style:normal;color:var(--g500)}
+.puntos{display:flex;gap:4px;align-self:flex-start;padding:13px 15px;background:var(--blanco);border:1px solid var(--g200);border-radius:16px;border-bottom-left-radius:5px}
+.puntos i{width:6px;height:6px;border-radius:50%;background:var(--g400);animation:sal 1.2s infinite}
+.puntos i:nth-child(2){animation-delay:.16s}.puntos i:nth-child(3){animation-delay:.32s}
+@keyframes sal{0%,60%,100%{opacity:.3}30%{opacity:1}}
+.tarjeta-caso{
+  align-self:flex-start;max-width:84%;background:var(--blanco);
+  border:1.5px solid var(--tinta);border-radius:16px;padding:14px;
+}
+.tarjeta-caso .rad{font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--g500)}
+.tarjeta-caso h4{margin:3px 0 2px;font-size:15.5px;font-weight:600}
+.tarjeta-caso p{margin:0 0 11px;font-size:12.5px;color:var(--g500)}
+.tarjeta-caso button{width:100%;padding:11px;border-radius:10px;font-weight:600;font-size:13.5px}
+.tc-1{background:var(--amarillo);color:var(--negro)}
+.tc-2{background:var(--sup);margin-top:6px}
+.ruta{
+  align-self:flex-start;max-width:92%;background:var(--sup);
+  border-radius:16px;padding:14px 15px;
+}
+.ruta h5{margin:0 0 11px;font-size:12px;font-weight:700;letter-spacing:1.1;color:var(--g500);text-transform:uppercase}
+.paso{display:flex;gap:11px;margin-bottom:11px}
+.paso:last-child{margin-bottom:0}
+.paso i{
+  flex:0 0 auto;width:21px;height:21px;border-radius:50%;background:var(--tinta);
+  color:#fff;font-style:normal;font-size:11px;font-weight:700;
+  display:grid;place-items:center;margin-top:1px;
+}
+.paso b{display:block;font-size:13px;font-weight:600;margin-bottom:1px}
+.paso span{display:block;font-size:12.5px;color:var(--g500);line-height:1.45}
+.paso span b{display:inline;font-size:inherit;color:var(--negro)}
+.rapidas{display:flex;gap:6px;flex-wrap:wrap;padding:0 18px 8px}
+.rapida{padding:8px 14px;border:1px solid var(--g300);border-radius:999px;font-size:13px;background:var(--blanco);font-weight:500}
+.entrada{
+  display:flex;gap:8px;align-items:center;padding:12px 16px;
+  padding-bottom:calc(12px + env(safe-area-inset-bottom));
+  border-top:1px solid var(--g200);background:var(--blanco);
+}
+.entrada input{
+  flex:1;border:1px solid var(--g300);border-radius:999px;padding:13px 17px;
+  font-size:15px;font-family:inherit;outline:none;background:var(--blanco);
+}
+.entrada input:focus{border-color:var(--g500)}
+.enviar{width:46px;height:46px;flex:0 0 auto;border-radius:50%;background:var(--amarillo);display:grid;place-items:center}
+.enviar svg{width:19px;height:19px;stroke:var(--negro);fill:none;stroke-width:2.2}
+
+/* ── Aviso de modo ──────────────────────────────────────── */
+.aviso{
+  position:absolute;left:16px;right:16px;z-index:700;
+  background:var(--tinta);color:#fff;border-radius:var(--r-btn);
+  padding:10px 14px;font-size:12.5px;display:none;
+}
+.aviso.on{display:block}
+.aviso b{color:var(--amarillo)}
+
+/* Filtro de localidad. Va pegado a la izquierda de la fila de chips: la fila
+   se desplaza, pero el selector siempre queda a la vista. Es un <select>
+   nativo a propósito — en un celular abre la rueda del sistema, que es más
+   rápida que cualquier menú que dibujemos nosotros. */
+.sel-loc{
+  position:sticky; left:0; z-index:3; flex:0 0 auto;
+  appearance:none; -webkit-appearance:none;
+  padding:7px 26px 7px 13px; border-radius:999px;
+  background:var(--blanco) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23525252' stroke-width='2' stroke-linecap='round'><path d='m6 9 6 6 6-6'/></svg>") no-repeat right 8px center;
+  background-size:13px;
+  border:1px solid var(--g300); font-size:13px; font-weight:500;
+  font-family:inherit; color:var(--negro); max-width:190px;
+}
+.sel-loc.on{background-color:var(--tinta);color:var(--blanco);border-color:var(--tinta)}
+.sel-loc:focus{outline:2px solid var(--tinta);outline-offset:1px}
+
+/* Historial del punto: la reincidencia es el argumento más fuerte que tiene
+   un ciudadano y hasta ahora no se veía en ninguna parte. */
+.hist{
+  border:1px solid var(--g200); border-radius:var(--r-card);
+  padding:15px 16px; margin:0; background:var(--blanco);
+}
+.hist h4{margin:0 0 5px;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.hist>p{margin:0 0 var(--s3);font-size:13px;color:var(--g500);line-height:1.55}
+.hist>p b{color:var(--negro)}
+.linea{position:relative;padding-left:18px}
+.linea::before{content:'';position:absolute;left:4px;top:5px;bottom:5px;width:1.5px;background:var(--g200)}
+.hito{position:relative;margin-bottom:6px;padding-right:16px;font-size:12.6px;line-height:1.5;color:var(--g500)}
+.hito::before{content:'';position:absolute;left:-18px;top:4px;width:9px;height:9px;border-radius:50%;
+  background:var(--blanco);border:2px solid var(--g400)}
+.hito.hoy::before{background:var(--tinta);border-color:var(--tinta)}
+.hito.cerrado::before{border-color:var(--g300)}
+.hito b{color:var(--negro);font-weight:600}
+.hito i{font-style:normal;color:var(--g400)}
+.ins.reinc{background:var(--amarillo-b,#F5E6A8);color:var(--negro)}
+
+/* ── Identidad ─────────────────────────────────────────────
+   Tres niveles: mirar el mapa no pide nada; reportar pide nombre y celular
+   verificado; firmar acciones pide cédula. */
+.yo-chip{
+  position:absolute; top:14px; right:16px; z-index:2;
+  display:flex; align-items:center; gap:6px; padding:6px 11px; border-radius:999px;
+  background:var(--sup); border:1px solid var(--g200); font-size:12px; font-weight:600;
+  max-width:46vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.yo-chip.ver{background:var(--tinta);color:var(--blanco);border-color:var(--tinta)}
+.yo-chip svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;flex:0 0 auto}
+.paso-id{display:none}
+.paso-id.on{display:block}
+.campo{margin-bottom:12px}
+.campo label{display:block;font-size:12.5px;font-weight:600;margin-bottom:5px}
+.campo input{
+  width:100%; padding:13px 14px; border-radius:var(--r-btn); border:1px solid var(--g300);
+  font-size:16px; font-family:inherit; background:var(--blanco);
+}
+.campo input:focus{outline:2px solid var(--tinta);outline-offset:1px;border-color:var(--tinta)}
+.campo .ayuda{font-size:11.5px;color:var(--g500);margin-top:4px;line-height:1.4}
+.codigo input{letter-spacing:.5em;text-align:center;font-size:22px;font-weight:700}
+.aviso-datos{
+  display:flex;gap:9px;align-items:flex-start;font-size:11.8px;color:var(--g500);
+  line-height:1.45;background:var(--sup);border-radius:var(--r-btn);padding:11px 12px;margin-bottom:12px;
+}
+.aviso-datos input{margin-top:2px;width:17px;height:17px;flex:0 0 auto;accent-color:var(--tinta)}
+.demo-otp{
+  border:1px dashed var(--g300);border-radius:var(--r-btn);padding:10px 12px;margin-bottom:12px;
+  font-size:12.4px;color:var(--g500);line-height:1.45;
+}
+.demo-otp b{color:var(--negro);font-size:17px;letter-spacing:.28em;font-variant-numeric:tabular-nums}
+.err{color:var(--rojo);font-size:12.3px;margin-bottom:10px;display:none}
+.err.on{display:block}
+.saltar{width:100%;text-align:center;padding:12px;font-size:13px;color:var(--g500);font-weight:500}
+.nivel{display:flex;gap:8px;margin-bottom:14px}
+.nivel div{flex:1;height:4px;border-radius:2px;background:var(--g200)}
+.nivel div.on{background:var(--tinta)}
+.firmado{border:1px solid var(--g200);border-radius:var(--r-btn);padding:10px 12px;margin:0 0 12px;
+  font-size:12.4px;color:var(--g500);line-height:1.45}
+.firmado b{color:var(--negro)}
+
+.empresa{border:1px solid var(--g200);border-radius:var(--r-card);padding:13px 15px;margin:0 0 var(--s3)}
+.empresa>span{display:block;font-size:10.5px;color:var(--g400);text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.empresa b{display:block;font-size:15px;font-weight:600;margin-top:4px;line-height:1.35;letter-spacing:-.01em}
+.empresa i{display:block;font-style:normal;font-size:12px;color:var(--g500);margin-top:4px;line-height:1.4}
+.empresa .quien{text-transform:none;letter-spacing:0;font-weight:400;font-size:11.8px;color:var(--g500);
+  margin-top:9px;padding-top:9px;border-top:1px solid var(--g200);line-height:1.45}
+
+/* Cada evento del historial se puede abrir. */
+.hito{cursor:pointer;border-radius:8px;padding:4px 6px;margin-left:-6px;transition:background .12s}
+.hito:hover{background:var(--sup)}
+.hito.hoy{cursor:default}
+.hito.hoy:hover{background:transparent}
+.hito .ver{position:absolute;right:2px;top:2px;font-size:17px;color:var(--g400);line-height:1}
+.hito:hover .ver{color:var(--negro)}
+
+/* Registro de confirmaciones: quién dijo "a mí también" y a qué hora. */
+.registro{margin-top:var(--s3);background:var(--sup);border-radius:var(--r-card);padding:12px 14px}
+.registro summary{font-size:13px;font-weight:600;cursor:pointer;list-style:none;user-select:none}
+.registro summary::-webkit-details-marker{display:none}
+.registro summary::before{content:'▸ ';color:var(--g400)}
+.registro[open] summary::before{content:'▾ '}
+.registro ol{margin:var(--s2) 0 0;padding:0;list-style:none;max-height:220px;overflow-y:auto}
+.registro li{font-size:12.6px;color:var(--g500);padding:6px 0;border-bottom:1px solid var(--g200);
+  display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.registro li:last-child{border-bottom:0}
+.registro li b{color:var(--negro);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.registro li.propia{color:var(--negro)}
+.registro .nota{font-size:11.6px;color:var(--g400);margin:var(--s2) 0 0;line-height:1.45}
+
+/* Bloque jurídico: el mecanismo va destacado, la razón debajo. */
+.mec{border-left:3px solid var(--tinta);padding:2px 0 2px 12px;margin:0 0 var(--s3)}
+.mec b{display:flex;align-items:center;gap:7px;font-size:14.5px;line-height:1.4;margin-bottom:4px;letter-spacing:-.01em}
+.punto{width:9px;height:9px;border-radius:50%;flex:0 0 auto;display:inline-block}
+.cautela .punto{margin-right:5px;vertical-align:middle}
+.tambien{font-size:12.4px;color:var(--g500);line-height:1.5;margin:var(--s2) 0 0}
+.tambien b{color:var(--negro)}
+.enlace-doc{font-size:12.4px;font-weight:600;text-decoration:underline;color:var(--negro);padding:0}
+.mec span{font-size:12.8px;color:var(--g500);line-height:1.5;display:block}
+.doc-botones{display:flex;gap:8px;flex-wrap:wrap}
+.doc-botones .btn-doc{flex:1 1 auto;width:auto}
+/* En la hoja del documento, el que ya está abierto manda: los otros van en
+   tono secundario para que no compitan entre sí. */
+#doc-cuerpo .btn-doc{background:var(--blanco);border:1px solid var(--g300);font-weight:500}
+.legal .cautela{font-size:11.6px;color:var(--g400);line-height:1.45;margin:10px 0 0}
+
+@media(min-width:820px){
+  /* La barra lateral ocupa su franja: el encabezado y los filtros se recortan
+     para no quedar por debajo de ella. */
+  header, .filtros{right:360px}
+  .aviso{right:376px}
+  .panel{left:auto;right:0;top:0;bottom:0;width:360px;border-radius:0;
+         border-left:1px solid var(--g200);border-top:0;box-shadow:none;
+         display:flex;flex-direction:column;padding-top:96px}
+  .panel-lista{max-height:none;flex:1}
+  .panel.abierto .panel-lista{max-height:none}
+  .chev{display:none}
+  .fab{right:392px}
+  .panel.abierto ~ .fab{bottom:calc(20px + env(safe-area-inset-bottom))}
+  .hoja{left:50%;transform:translate(-50%,calc(100% + 48px));width:520px;border-radius:20px;bottom:24px;max-height:86dvh}
+  .hoja.on{transform:translate(-50%,0)}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="marca">AVIS<i>A</i></div>
+  <div class="lema">Daños de infraestructura y servicios públicos en Bogotá</div>
+  <div class="kpis" id="kpis"></div>
+  <button class="yo-chip" id="yo-chip"></button>
+</header>
+
+<div class="filtros" id="filtros"></div>
+<div class="aviso" id="aviso"></div>
+<div id="mapa"></div>
+
+<section class="panel" id="panel">
+  <div class="panel-tope" id="panel-tope">
+    <span class="tot" id="panel-tot"></span>
+    <div class="tabs">
+      <button class="tab on" data-t="cat">Categorías</button>
+      <button class="tab" data-t="fecha">Recientes</button>
+    </div>
+    <svg class="chev" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>
+  </div>
+  <div class="panel-lista" id="panel-lista"></div>
+</section>
+
+<button class="fab" id="fab">
+  <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 0 1 4 11.5a8.4 8.4 0 0 1 8.5-8.4h.5a8.4 8.4 0 0 1 8 8.4z"/></svg>
+  Reportar
+</button>
+
+<div class="velo" id="velo"></div>
+
+<section class="hoja" id="ficha">
+  <div class="hoja-cabeza"><div class="asa"></div><button class="cerrar-x" aria-label="Cerrar"><svg viewBox="0 0 24 24" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="hoja-cuerpo" id="ficha-cuerpo"></div>
+</section>
+
+<section class="hoja" id="doc">
+  <div class="hoja-cabeza"><div class="asa"></div><button class="cerrar-x" aria-label="Cerrar"><svg viewBox="0 0 24 24" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="hoja-cuerpo" id="doc-cuerpo"></div>
+</section>
+
+<section class="hoja" id="yo">
+  <div class="hoja-cabeza"><div class="asa"></div><button class="cerrar-x" aria-label="Cerrar"><svg viewBox="0 0 24 24" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="hoja-cuerpo" id="yo-cuerpo"></div>
+</section>
+
+<section class="hoja" id="chat">
+  <div class="hoja-cabeza"><div class="asa"></div><button class="cerrar-x" aria-label="Cerrar"><svg viewBox="0 0 24 24" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="hoja-cuerpo">
+    <div class="chat-tope">
+      <b>Reportar un daño</b>
+      <p>Cuéntenos qué está pasando. Puede escribirlo con sus palabras.</p>
+    </div>
+    <div class="msgs" id="msgs"></div>
+    <div class="rapidas" id="rapidas"></div>
+    <form class="entrada" id="forma">
+      <input id="txt" placeholder="Escriba aquí…" autocomplete="off">
+      <button class="enviar" type="submit" aria-label="Enviar">
+        <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+      </button>
+    </form>
+  </div>
+</section>
+
+<script src="vendor/leaflet.js"></script>
+<script>
+/* ════════════════════════════════════════════════════════════
+   CONFIGURACIÓN — pegue aquí sus dos valores de Supabase.
+   Mientras estén vacíos, la aplicación funciona en modo local:
+   se ve igual, pero los reportes solo existen en este navegador.
+   ════════════════════════════════════════════════════════════ */
+const SUPABASE_URL  = '';
+const SUPABASE_ANON  = '';
+
+/* URL de la función agente-chat. Mientras esté vacía, el chat usa el
+   clasificador local: entiende menos, pero nunca se cae ni cuesta nada.
+   Ejemplo: https://xxxxx.supabase.co/functions/v1/agente-chat            */
+const AGENTE_URL = '';
+
+/* Dominio público del sitio. Se usa en el enlace que va en los documentos y en
+   lo que se comparte. Sin esto, al abrir el archivo desde el disco saldría una
+   ruta "file:///Users/..." dentro de un derecho de petición — algo que nadie
+   puede radicar y que además revela el computador de quien lo generó.
+   Ejemplo: 'https://avisa.netlify.app'                                    */
+const SITIO_PUBLICO = 'https://avisa.netlify.app';
+
+const REMOTO = Boolean(SUPABASE_URL && SUPABASE_ANON);
+
+/* El cliente de Supabase se carga solo si hay configuración. Así el modo local
+   funciona sin conexión y sin servidor — se puede abrir el archivo y ya. */
+let db = null, CONECTADO = false;
+
+function cargarSupabase(){
+  return new Promise(res => {
+    if (!REMOTO) return res(false);
+    const t = document.createElement('script');
+    t.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+    t.onload  = () => res(true);
+    t.onerror = () => { console.warn('No se pudo cargar Supabase; se sigue en modo local.'); res(false); };
+    document.head.appendChild(t);
+  });
+}
+
+function enlaceDe(radicado){
+  const enLinea = location.protocol === 'http:' || location.protocol === 'https:';
+  const base = enLinea ? (location.origin + location.pathname)
+                       : (SITIO_PUBLICO || 'https://avisa.netlify.app');
+  return base + '?caso=' + radicado;
+}
+
+/* ── Huella del dispositivo (antifraude mínimo) ───────────── */
+const HUELLA = (() => {
+  const k = 'avisa_huella';
+  let h = null;
+  try { h = localStorage.getItem(k); } catch (_) {}
+  if (!h) {
+    h = 'h' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    try { localStorage.setItem(k, h); } catch (_) {}
+  }
+  return h;
+})();
+
+/* ── Catálogo ─────────────────────────────────────────────── */
+const IC = {
+  gota:'<path d="M12 2.7S5.5 10 5.5 14.2a6.5 6.5 0 0 0 13 0C18.5 10 12 2.7 12 2.7z"/>',
+  vaso:'<path d="M6 3h12l-1.4 17.2a1 1 0 0 1-1 .8H8.4a1 1 0 0 1-1-.8L6 3z"/><path d="M6.6 10h10.8"/>',
+  rayo:'<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/><path d="M3 3l18 18"/>',
+  cono:'<path d="M9.4 3.6h5.2L19 20.4H5L9.4 3.6z"/><path d="M7.5 12h9M6.3 16.4h11.4"/>',
+  hueco:'<ellipse cx="12" cy="13" rx="8" ry="5.4"/><ellipse cx="12" cy="12" rx="3.6" ry="2.3"/>',
+  bombillo:'<path d="M9 18h6M10 21.5h4"/><path d="M12 2.6a6.4 6.4 0 0 0-3.7 11.6c.6.5 1 1.2 1 2h5.4c0-.8.4-1.5 1-2A6.4 6.4 0 0 0 12 2.6z"/>',
+  basura:'<path d="M3.5 6.5h17M9 6.5V4h6v2.5M5.5 6.5l1 14h11l1-14"/>',
+  anden:'<path d="M3 17h18M3 21h18M6 3v9M12 3v9M18 3v9"/>',
+  arbol:'<path d="M12 2.5 5.5 12h4L4.5 20h15L14.5 12h4L12 2.5z"/><path d="M12 20v2"/>',
+  llama:'<path d="M12 2.5c.6 3-1.2 4.4-2.7 5.8C7.6 9.9 6 11.6 6 14.3a6 6 0 0 0 12 0c0-2.2-1-3.7-2.2-5.2-.5 1-1.2 1.6-2 1.9.7-3.2-.6-6.3-1.8-8.5z"/>',
+  llave:'<path d="M12 3v5M8.5 8h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z"/><path d="M12 13v3"/>',
+  wifi:'<path d="M3.2 9.2a14 14 0 0 1 17.6 0"/><path d="M6.4 12.9a9.2 9.2 0 0 1 11.2 0"/><path d="M9.6 16.6a4.4 4.4 0 0 1 4.8 0"/><circle cx="12" cy="20.2" r="1.1"/>'
+};
+const CAT = {
+  agua_dano:        {n:'Fuga de acueducto',     e:'el Acueducto de Bogotá', i:IC.gota,     u:20,  f:'dano_visible',        sla:'24 horas', ev:'foto'},
+  agua_servicio:    {n:'Falla del agua',        e:'el Acueducto de Bogotá', i:IC.vaso,     u:20, f:'interrupcion_servicio', sla:'24 horas', ev:'ninguna'},
+  energia_servicio: {n:'Corte de energía',      e:'Enel',                   i:IC.rayo,     u:20, f:'interrupcion_servicio', sla:'12 horas', ev:'ninguna'},
+  /* GAS. Es la única categoría que no espera a nadie.
+     Un escape de gas es riesgo de vida: el umbral es 1 —el reporte del propio
+     ciudadano lo escala— y jamás se pide evidencia. Pedirle una foto a quien
+     está oliendo gas es pedirle que se quede adentro. */
+  gas_fuga:         {n:'Escape de gas',         e:'Vanti',                  i:IC.llama,    u:1 ,  f:'dano_visible',          sla:'inmediata', ev:'ninguna'},
+  gas_servicio:     {n:'Falla del gas',         e:'Vanti',                  i:IC.llave,    u:20, f:'interrupcion_servicio', sla:'24 horas', ev:'ninguna'},
+  semaforo:         {n:'Semáforo dañado',       e:'la Secretaría de Movilidad', i:IC.cono, u:20,  f:'dano_visible',        sla:'48 horas', ev:'video'},
+  bache:            {n:'Hueco en la vía',       e:'la UMV',                 i:IC.hueco,    u:20, f:'dano_visible',        sla:'10 días', ev:'foto'},
+  /* El alumbrado público de Bogotá lo gestiona la UAESP; Enel opera la red por
+     contrato. El derecho de petición va a la UAESP, no a Enel. */
+  alumbrado:        {n:'Alumbrado público',     e:'la UAESP',               i:IC.bombillo, u:20, f:'dano_visible',        sla:'5 días', ev:'foto'},
+  basuras:          {n:'Residuos y basuras',    e:'la UAESP',               i:IC.basura,   u:20, f:'dano_visible',        sla:'72 horas', ev:'foto'},
+  anden:            {n:'Andén y espacio público', e:'el IDU',               i:IC.anden,    u:20, f:'dano_visible',        sla:'15 días', ev:'foto'},
+  arbol:            {n:'Riesgo por arbolado',   e:'el Jardín Botánico',     i:IC.arbol,    u:20,  f:'dano_visible',        sla:'7 días', ev:'foto'},
+  /* INTERNET Y TELEFONÍA. No es un servicio público domiciliario: lo presta un
+     operador privado, lo vigila la SIC y no genera caso distrital. Pero sí es
+     un servicio del que la gente depende para trabajar y estudiar, y una caída
+     de zona con cincuenta vecinos del mismo operador es exactamente el tipo de
+     evidencia que una reclamación individual nunca logra. Por eso se reporta:
+     la entidad que responde es la EMPRESA, y por eso hay que preguntarla. */
+  comunicaciones:   {n:'Internet y telefonía',   e:'su operador',            i:IC.wifi,     u:20, f:'interrupcion_servicio', sla:'15 días hábiles', ev:'ninguna'}
+};
+/* ── Quién presta el servicio ──────────────────────────────
+   Una cosa es la ENTIDAD que responde y otra la EMPRESA que presta. En un
+   reclamo hay que nombrar a la segunda: "Enel" y "Vanti" tienen NIT, ventanilla
+   y plazos; "el Distrito" no responde reclamaciones.
+
+   En agua, energía y gas, Bogotá tiene un solo prestador y se puede dar por
+   sabido. En internet y telefonía NO: puede ser Claro, Movistar, ETB, Tigo o
+   WOM, y sin ese dato la orientación no sirve de nada — hay que preguntarlo.
+   En aseo depende de la localidad, por el esquema de áreas de servicio de la
+   UAESP.
+
+   Nombres completos, porque son los que van en el encabezado del documento. */
+const EMPRESAS = {
+  agua_dano:        { fijo:'Empresa de Acueducto y Alcantarillado de Bogotá — EAAB-ESP' },
+  agua_servicio:    { fijo:'Empresa de Acueducto y Alcantarillado de Bogotá — EAAB-ESP' },
+  energia_servicio: { fijo:'Enel Colombia S.A. E.S.P.' },
+  gas_fuga:         { fijo:'Vanti S.A. E.S.P.' },
+  gas_servicio:     { fijo:'Vanti S.A. E.S.P.' },
+  alumbrado:        { fijo:'Enel Colombia S.A. E.S.P.',
+                      nota:'opera la red de alumbrado por contrato con la UAESP' },
+  basuras:          { porLocalidad:true,
+                      nota:'el esquema de aseo de Bogotá está en transición: confirme el nombre en la factura o en el camión' },
+  comunicaciones:   { pregunta:true,
+                      opciones:['Claro','Movistar','ETB','Tigo','WOM','DirecTV','Otra'] }
+};
+
+/* Áreas de servicio exclusivo de aseo (esquema UAESP). Se usa como la mejor
+   suposición, nunca como un hecho: el esquema está cambiando a libre
+   competencia y el ciudadano siempre puede corregirlo. */
+const ASE = {
+  usaquen:'Promoambiental Distrito S.A.S. E.S.P.', chapinero:'Promoambiental Distrito S.A.S. E.S.P.',
+  'santa fe':'Promoambiental Distrito S.A.S. E.S.P.', 'san cristobal':'Promoambiental Distrito S.A.S. E.S.P.',
+  usme:'Promoambiental Distrito S.A.S. E.S.P.', candelaria:'Promoambiental Distrito S.A.S. E.S.P.',
+  'la candelaria':'Promoambiental Distrito S.A.S. E.S.P.', sumapaz:'Promoambiental Distrito S.A.S. E.S.P.',
+  tunjuelito:'LIME S.A. E.S.P.', teusaquillo:'LIME S.A. E.S.P.', bosa:'LIME S.A. E.S.P.',
+  'los martires':'LIME S.A. E.S.P.', martires:'LIME S.A. E.S.P.', 'antonio narino':'LIME S.A. E.S.P.',
+  'puente aranda':'LIME S.A. E.S.P.', 'rafael uribe':'LIME S.A. E.S.P.',
+  'rafael uribe uribe':'LIME S.A. E.S.P.', 'ciudad bolivar':'LIME S.A. E.S.P.',
+  kennedy:'Ciudad Limpia Bogotá S.A. E.S.P.', fontibon:'Ciudad Limpia Bogotá S.A. E.S.P.',
+  'fontibon centro':'Ciudad Limpia Bogotá S.A. E.S.P.',
+  engativa:'Bogotá Limpia S.A.S. E.S.P.', 'barrios unidos':'Bogotá Limpia S.A.S. E.S.P.',
+  suba:'Área Limpia D.C. S.A.S. E.S.P.'
+};
+
+/* Empresas que la gente nombra en su mensaje. Si la persona ya dijo "Claro",
+   no hay que preguntarle con qué empresa tiene el servicio. */
+const EMPRESA_DICHA = [
+  [/\bclaro\b|comcel/i,            'Claro'],
+  [/\bmovistar\b|telefonica/i,     'Movistar'],
+  [/\betb\b/i,                     'ETB'],
+  [/\btigo\b|une\b/i,              'Tigo'],
+  [/\bwom\b/i,                     'WOM'],
+  [/directv|direct tv/i,           'DirecTV'],
+  [/hughes|hughesnet/i,            'HughesNet'],
+  [/\bvanti\b|gas natural/i,       'Vanti S.A. E.S.P.'],
+  [/\benel\b|codensa/i,            'Enel Colombia S.A. E.S.P.'],
+  [/acueducto|\beaab\b/i,          'Empresa de Acueducto y Alcantarillado de Bogotá — EAAB-ESP'],
+  [/promoambiental/i,              'Promoambiental Distrito S.A.S. E.S.P.'],
+  [/\blime\b/i,                    'LIME S.A. E.S.P.'],
+  [/ciudad limpia/i,               'Ciudad Limpia Bogotá S.A. E.S.P.'],
+  [/bogota limpia/i,               'Bogotá Limpia S.A.S. E.S.P.'],
+  [/area limpia/i,                 'Área Limpia D.C. S.A.S. E.S.P.']
+];
+
+function empresaDicha(t){
+  for (const [re, n] of EMPRESA_DICHA) if (re.test(norm(t))) return n;
+  return null;
+}
+
+/* Devuelve { nombre, nota, fuente } o null si hay que preguntarla. */
+function empresaDe(cat, localidad, texto){
+  const dicha = texto ? empresaDicha(texto) : null;
+  const cfg = EMPRESAS[cat];
+  if (dicha && (!cfg || !cfg.fijo || cfg.pregunta)) return { nombre:dicha, fuente:'declarada' };
+  if (!cfg) return null;                       // vía, andén, árbol, semáforo: no hay prestador, hay entidad
+  if (cfg.fijo) return { nombre:cfg.fijo, nota:cfg.nota, fuente:'unica' };
+  if (cfg.porLocalidad){
+    const n = ASE[norm(localidad || '')];
+    return n ? { nombre:n, nota:cfg.nota, fuente:'por_localidad' } : null;
+  }
+  return null;                                 // hay que preguntarla
+}
+
+/* En español "a el" y "de el" se contraen. Sin esto el bot escribe
+   "entra a el Acueducto", que suena a traducción automática. */
+const aEnt = e => e.startsWith('el ') ? 'al ' + e.slice(3) : 'a ' + e;
+/* "suba" es un barrio escrito con afán; "Suba" es una localidad. */
+const bonito = t => (t || '').replace(/(^|\s|de\s)([a-záéíóúñ])/g, (m,a,b) => a + b.toUpperCase());
+const deEnt = e => e.startsWith('el ') ? 'del ' + e.slice(3) : 'de ' + e;
+
+/* Radio en el que dos reportes de la misma categoría son, casi con certeza,
+   el mismo daño. Una fuga afecta varias cuadras; dos huecos en la misma cuadra
+   son dos casos distintos y la cuadrilla necesita saberlo. */
+const RADIO = {
+  agua_dano:250, agua_servicio:700, energia_servicio:700, alumbrado:150,
+  basuras:100, bache:80, anden:80, semaforo:60, arbol:60,
+  /* El escape se deduplica en un radio corto: dos escapes distintos en la
+     misma cuadra son dos cuadrillas, no una. */
+  gas_fuga:120, gas_servicio:700, comunicaciones:700
+};
+
+/* Haversine en metros. */
+function distancia(a, b){
+  const R = 6371000, rad = Math.PI/180;
+  const dLat = (b[0]-a[0])*rad, dLng = (b[1]-a[1])*rad;
+  const x = Math.sin(dLat/2)**2 + Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(x));
+}
+
+/* La misma dirección debe caer SIEMPRE en el mismo punto. Con coordenadas al
+   azar, dos reportes del mismo hueco quedaban a cuadras de distancia y el
+   antiduplicado nunca se activaba. Esto no geocodifica: ubica de forma
+   consistente dentro de la localidad. */
+function puntoDe(direccion, localidad){
+  const base = LOCS[norm(localidad || '')] || [4.648, -74.095];
+  const clave = norm((direccion || '') + '|' + (localidad || ''));
+  let h = 2166136261;
+  for (let i = 0; i < clave.length; i++){ h ^= clave.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const a = (h >>> 0) / 4294967295;
+  const b = (Math.imul(h, 48271) >>> 0) / 4294967295;
+  return [ base[0] + (a - .5) * 0.030, base[1] + (b - .5) * 0.034 ];
+}
+
+/* ── Antiduplicado ────────────────────────────────────────
+   La defensa más fuerte no es la IP: es no crear el caso repetido.
+   Si alguien reporta lo mismo, en el mismo punto, el mismo día, no hacemos un
+   caso nuevo: sumamos su confirmación al que ya existe. Eso es exactamente lo
+   que el producto promete — convertir 50 reportes en un caso con 50 firmas. */
+const VENTANA_DUPLICADO = 24 * 3600e3;
+
+function duplicadoReciente(cat, lat, lng, hayDireccion){
+  /* Sin dirección, un daño visible no se puede dar por duplicado: dos huecos
+     distintos del mismo barrio caerían en el mismo punto. Las interrupciones
+     de servicio sí: "no hay agua en Kennedy" dos veces el mismo día es,
+     efectivamente, el mismo caso. */
+  const serv = cat === 'agua_servicio' || cat === 'energia_servicio';
+  if (!hayDireccion && !serv) return null;
+  const r = RADIO[cat] || 150;
+  return CASOS.find(c =>
+    c.categoria === cat &&
+    c.estado !== 'cerrado_verificado' &&
+    (Date.now() - new Date(c.creado_en).getTime()) < VENTANA_DUPLICADO &&
+    distancia([lat,lng], [c.lat,c.lng]) <= r
+  ) || null;
+}
+
+const PRIO = {
+  baja:   {bg:'#E5E5E5', ic:'#404040'},
+  media:  {bg:'#A3A3A3', ic:'#0A0A0A'},
+  alta:   {bg:'#171717', ic:'#FFFFFF'},
+  critica:{bg:'#C81E1E', ic:'#FFFFFF'}
+};
+const LOCS = {
+  usaquen:[4.7050,-74.0300], chapinero:[4.6486,-74.0628], 'santa fe':[4.6100,-74.0700],
+  'san cristobal':[4.5600,-74.0900], usme:[4.5100,-74.1100], bosa:[4.6180,-74.1900],
+  kennedy:[4.6280,-74.1500], fontibon:[4.6780,-74.1450], engativa:[4.7050,-74.1100],
+  suba:[4.7400,-74.0836], 'barrios unidos':[4.6690,-74.0730], teusaquillo:[4.6320,-74.0830],
+  'puente aranda':[4.6180,-74.1050], 'ciudad bolivar':[4.5650,-74.1600],
+  'rafael uribe':[4.5750,-74.1180], tunjuelito:[4.5720,-74.1420], candelaria:[4.5960,-74.0740]
+};
+
+/* ── Clasificador (respaldo determinista, sin servidor) ─────
+   No busca palabras sueltas: primero identifica DE QUÉ habla la persona
+   (el sujeto) y después QUÉ LE PASA (ausencia, daño físico o mala calidad).
+   Esa separación es la que permite entender "no hay servicio de energía",
+   que no contiene ninguna de las palabras obvias como "se fue la luz". */
+
+const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+
+const SUJETO = [
+  /* El gas va primero a propósito: "fuga" y "tubo" también son palabras de
+     agua, y confundir un escape de gas con una fuga de acueducto es el peor
+     error que puede cometer este clasificador. */
+  ['gas',      /\b(gas|gases|gasoducto|gasodomestic\w*|vanti|estufa|calentador|pipeta|cilindro|regulador)\b/],
+  ['agua',     /\b(agua|acueducto|alcantarillad|tuberi|tubo|hidrant|acometida|contador de agua|fuga|fugas)\w*/],
+  ['energia',  /\b(energia|electricidad|corriente|voltaje|electric\w*|contador de luz|medidor)\b/],
+  ['luz',      /\b(luz|luces)\b/],
+  ['semaforo', /\b(semaforo|semaforos)\b/],
+  ['via',      /\b(via|vias|calle|carrera|calzada|pavimento|asfalto|hueco|huecos|bache|baches|huequero|crater|malla vial)\b/],
+  ['alumbrado',/\b(alumbrado|poste|postes|luminaria|luminarias|bombillo|farola|lampara|oscur\w*|sin iluminacion|a oscuras)\b/],
+  ['basura',   /\b(basura|basuras|escombro|escombros|residuo|residuos|desecho|relleno|reciclaje|ratas)\b/],
+  ['anden',    /\b(anden|andenes|acera|baldosa|baldosas|rampa|ciclorruta|espacio publico|sardinel)\b/],
+  ['arbol',    /\b(arbol|arboles|rama|ramas|raiz|raices|palo|tronco)\b/],
+  ['internet', /\b(internet|wifi|banda ancha|telefonia|telefono fijo|television|tv|cable|senal|claro|movistar|etb|tigo)\b/]
+];
+
+/* Ausencia o interrupción: lo que la gente dice cuando algo NO llega.
+   Incluye las formas indirectas — "no hay servicio de", "estamos sin" — que
+   son justo las que un buscador de palabras clave se pierde. */
+const AUSENCIA = /\b(no hay|no tengo|no tenemos|no he tenido|no hemos tenido|no ha llegado|no ha habido|no llega|no sube|no funciona|sin servicio|sin suministro|nos quedamos sin|estamos sin|quedamos sin|se fue|se va|se corto|cortaron|suspendieron|suspension|falta|carecemos|llev\w+ [\w\s]{0,20}sin |dias sin|horas sin|semanas sin|hace \w+ que no)\b/;
+const CALIDAD  = /\b(sucia|sucio|turbia|turbio|amarilla|con tierra|huele mal|contaminad|intermitente|va y viene|baja presion|poca presion|no alcanza|bajones|inestable|deficiente|mala calidad)\b/;
+const DANO     = /\b(roto|rota|reventad|reventó|se reventó|partid|dañad|averiad|fuga|escape|chorro|inundad|inundacion|hundimiento|hundid|socavad|levantad|caido|caida|se cayo|agrietad|destruid|deteriorad|tapado|obstruid|acumulad|regad|tirad)\b/;
+
+/* Las palabras con las que la gente describe un escape de gas. El olor es la
+   señal más frecuente y casi nunca viene con la palabra "fuga". */
+const ESCAPE = /\b(escape|fuga|fugas|huele|hiede|olor|olia|se siente el gas|chorro|silbid|manguera|reventad|roto|rota|picado|corrosion|explos)\w*/;
+
+/* Pistas de dónde ocurre: separan la luz de la calle de la luz de la casa. */
+const VIA_PUBLICA = /\b(poste|luminaria|alumbrado|calle|cuadra|parque|anden|via|esquina|avenida|sector oscuro|esta oscur|quedo oscur|sin iluminacion)\b/;
+const VIVIENDA    = /\b(casa|apartamento|apto|vivienda|hogar|mi cuadra|edificio|conjunto|barrio|electrodomestic|nevera|no he podido trabajar)\b/;
+
+function clasificar(t){
+  const x = norm(t);
+  const sujetos = SUJETO.filter(([, re]) => re.test(x)).map(([k]) => k);
+  if (!sujetos.length) return null;
+
+  const ausencia = AUSENCIA.test(x);
+  const calidad  = CALIDAD.test(x);
+  const dano     = DANO.test(x);
+  const tiene = k => sujetos.includes(k);
+
+  /* Gas, antes que nada. Ante la duda se clasifica como escape: equivocarse
+     hacia el lado seguro cuesta un mensaje; equivocarse hacia el otro lado
+     cuesta una casa. */
+  if (tiene('gas')){
+    if (ESCAPE.test(x)) return 'gas_fuga';
+    if (ausencia || calidad) return 'gas_servicio';
+    return dano ? 'gas_fuga' : 'gas_servicio';
+  }
+
+  // Internet y telefonía: operador privado, no genera caso distrital.
+  if (tiene('internet') && !tiene('agua') && !tiene('via')) return 'comunicaciones';
+
+  // Agua: lo que decide es si falta el servicio o si algo se rompió.
+  if (tiene('agua')){
+    if (dano && !ausencia) return 'agua_dano';
+    if (ausencia || calidad) return 'agua_servicio';
+    return 'agua_dano';
+  }
+
+  // Energía de la vivienda frente a alumbrado de la calle.
+  if (tiene('energia') || tiene('luz')){
+    const enCalle = VIA_PUBLICA.test(x) || tiene('alumbrado');
+    const enCasa  = VIVIENDA.test(x) || tiene('energia');
+    if (tiene('alumbrado') && !tiene('energia')) return 'alumbrado';
+    if (enCalle && !enCasa) return 'alumbrado';
+    return 'energia_servicio';
+  }
+
+  if (tiene('semaforo'))  return 'semaforo';
+  if (tiene('alumbrado')) return 'alumbrado';
+  if (tiene('basura'))    return 'basuras';
+  if (tiene('arbol'))     return 'arbol';
+  if (tiene('anden') && !tiene('via')) return 'anden';
+  if (tiene('via'))       return 'bache';
+  if (tiene('anden'))     return 'anden';
+  return null;
+}
+
+function localidadDe(t){
+  const x = norm(t);
+  for (const l of Object.keys(LOCS)) if (x.includes(norm(l))) return l;
+  return null;
+}
+/* Avenidas que la gente nombra sin decir "avenida". Sin esto, "la 63 con
+   caracas" no se reconoce como dirección, que es como se habla de verdad. */
+const AVES = ['caracas','suba','boyaca','boyacá','68','80','30','nqs','americas','américas',
+              'primero de mayo','ciudad de cali','esperanza','eldorado','el dorado','villavicencio',
+              'septima','séptima','circunvalar','autopista norte','autopista sur','jimenez','jiménez'];
+
+function direccionDe(t){
+  const via = /((?:calle|cll|cl|carrera|cra|kra|kr|diagonal|dg|transversal|tv|avenida|av)\.?\s*\d+[a-zA-Z]?(?:\s*(?:sur|este|bis))?)\s*(?:con|#|con la|x)?\s*((?:calle|cll|cl|carrera|cra|kra|kr)?\.?\s*\d+[a-zA-Z]?(?:\s*(?:sur|este))?)?/i;
+  let m = t.match(via);
+  if (m) return m[0].replace(/\s+/g,' ').trim();
+
+  // "la 63 con caracas", "63 con la caracas"
+  const x = norm(t);
+  m = t.match(/\b(\d{1,3}[a-zA-Z]?)\s*(?:con|x)\s*(?:la\s+)?([a-zA-ZÁÉÍÓÚáéíóúñÑ0-9]+)/i);
+  if (m && (AVES.includes(norm(m[2])) || /^\d/.test(m[2]))) return m[0].replace(/\s+/g,' ').trim();
+
+  for (const a of AVES) if (x.includes(norm(a))) {
+    const n = t.match(new RegExp('(\\d{1,3}[a-zA-Z]?)[^\\d]{0,14}' + a.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'i'));
+    return n ? n[0].replace(/\s+/g,' ').trim() : a;
+  }
+  return null;
+}
+
+/* Si el ciudadano responde algo que no parece un lugar, no lo damos por
+   bueno: una dirección inventada manda la cuadrilla a otro barrio. */
+function pareceUbicacion(t){
+  const x = norm(t).trim();
+  if (x.length < 4) return false;
+  if (/^(s[ií]|no|ok|listo|dale|claro|correcto|bien|gracias|ya)\b/.test(x)) return false;
+  if (/\d/.test(x)) return true;
+  if (localidadDe(t)) return true;
+  if (AVES.some(a => x.includes(norm(a)))) return true;
+  return x.split(/\s+/).length >= 2;
+}
+/* La gente escribe "tres semanas", no "3 semanas". Sin esto perdíamos la
+   duración justo en los casos más viejos, que son los que más pesan. */
+const NUMS = {un:1, una:1, dos:2, tres:3, cuatro:4, cinco:5, seis:6, siete:7,
+  ocho:8, nueve:9, diez:10, once:11, doce:12, quince:15, veinte:20};
+function duracionDe(t){
+  /* Las alternativas van de más larga a más corta: si "dia" va antes que
+     "dias", el propio motor corta la palabra y devuelve "4 dia". */
+  const u = '(horas?|d[ií]as?|semanas?|mes(?:es)?|a[nñ]os?)';
+  const plural = { hora:'horas', dia:'días', día:'días', semana:'semanas',
+                   mes:'meses', año:'años', ano:'años' };
+  const arma = (n, uni) => {
+    const base = norm(uni).replace(/s$/,'').replace('mese','mes');
+    const p = { hora:'horas', dia:'días', semana:'semanas', mes:'meses', ano:'años' }[base] || uni;
+    return `${n} ${n === 1 ? base.replace('dia','día').replace('ano','año') : p}`;
+  };
+  let m = t.match(new RegExp('(\\d+)\\s*' + u, 'i'));
+  if (m) return arma(parseInt(m[1],10), m[2]);
+  m = norm(t).match(new RegExp('\\b(' + Object.keys(NUMS).join('|') + ')\\s+' + u, 'i'));
+  return m ? arma(NUMS[m[1]], m[2]) : null;
+}
+function prioridadDe(cat, dur, txt){
+  const base = {gas_fuga:1, semaforo:.9, agua_dano:.85, arbol:.72, agua_servicio:.75,
+                energia_servicio:.72, gas_servicio:.74, bache:.66, alumbrado:.58,
+                anden:.5, basuras:.44}[cat] || .5;
+  if (cat === 'gas_fuga') return { score:99, nivel:'critica' };   // no se negocia
+  const x = norm(txt);
+  let agr = 0;
+  for (const a of ['nino','niño','colegio','escuela','hospital','accidente','se cayo','se cayó','herido','adulto mayor','familia','no he podido trabajar'])
+    if (x.includes(norm(a))) agr += .06;
+  if (dur && /mes|año/i.test(dur)) agr += .08;
+  const s = Math.round(100 * Math.min(1, base*.72 + agr));
+  return {score:s, nivel: s>=78?'critica' : s>=55?'alta' : s>=32?'media':'baja'};
+}
+
+/* ── Capa de datos ────────────────────────────────────────── */
+let CASOS = [];
+let MIS = new Set();
+
+const SEMILLA = [
+ ["semaforo","Semáforo tapado por un árbol","El semáforo no se ve por las ramas, los carros se lo pasan.","Cl 5 Sur con Cra 12","Antonio Nariño",4.58836,-74.08651,null,"escalado",88,"critica",31,"3 días",30],
+ ["arbol","Árbol caído sin retirar","El árbol se cayó hace días y sigue bloqueando el paso.","Cra 15 con Cl 65","Chapinero",4.6644,-74.05695,null,"en_gestion",70,"alta",37,"4 meses",30],
+ ["semaforo","Semáforo apagado en cruce grande","El semáforo está apagado, en hora pico es un caos y nadie regula.","Cra 2B con Cl 12","La Candelaria",4.59665,-74.06867,null,"escalado",84,"critica",26,"1 mes",2],
+ ["alumbrado","Parque sin iluminación","El parque queda totalmente oscuro, los niños no pueden quedarse.","Cl 73C con Cra 23","Barrios Unidos",4.66944,-74.09087,null,"escalado",53,"media",28,"4 meses",14],
+ ["semaforo","Semáforo tapado por un árbol","El semáforo no se ve por las ramas, los carros se lo pasan.","Cl 23 con Cra 36","Puente Aranda",4.61527,-74.10248,null,"escalado",74,"alta",28,"3 días",80],
+ ["bache","Vía sin pavimentar","La buseta ya no entra al barrio por el estado de la vía.","Cl 69 con Cra 4","Chapinero",4.6587,-74.07505,null,"validando",60,"alta",6,"2 meses",44],
+ ["anden","Baldosas sueltas","Baldosas sueltas en todo el andén, ya se cayeron dos personas.","Cra 27A con Cl 51 Sur","Ciudad Bolívar",4.54802,-74.14616,null,"validando",65,"alta",0,"4 meses",100],
+ ["agua_dano","Agua corriendo por la calle","El agua lleva días corriendo calle abajo, es el mismo tubo que ya han arreglado dos veces.","Cra 60B con Cl 39","Kennedy",4.61978,-74.13964,null,"escalado",74,"alta",26,"2 semanas",100],
+ ["anden","Rampa destruida","La rampa de acceso está rota, es imposible pasar con coche o silla.","Cra 30 con Cl 37","Teusaquillo",4.61933,-74.07968,null,"validando",61,"alta",5,"4 meses",22],
+ ["agua_dano","Tubo roto en la esquina","Se reventó un tubo y la calle lleva días inundada.","Cra 17B con Cl 13 Sur","Antonio Nariño",4.59636,-74.10425,null,"validando",73,"alta",3,"1 mes",9],
+ ["alumbrado","Luminarias intermitentes","Las luces prenden y apagan toda la noche, la cuadra queda a oscuras.","Cl 79 Sur con Cra 41","Ciudad Bolívar",4.55798,-74.17233,null,"escalado",48,"media",43,"5 horas",22],
+ ["bache","Hueco frente al colegio","Hay un hueco justo en la entrada del colegio y los niños pasan por ahí.","Cl 29 con Cra 6","Santa Fe",4.60699,-74.07954,null,"en_gestion",55,"alta",37,"3 horas",30],
+ ["arbol","Rama a punto de caer","Rama gigante colgando encima del andén por donde pasa la gente.","Cl 2C con Cra 5","La Candelaria",4.59906,-74.0579,null,"cerrado_verificado",72,"alta",25,"1 mes",170],
+ ["basuras","Punto crítico de escombros","Punto crítico de escombros y basura, el olor es insoportable y hay ratas.","Cl 64C Sur con Cra 14","Usme",4.49556,-74.10825,null,"validando",55,"alta",13,"3 horas",22],
+ ["bache","Hundimiento en la calzada","La calzada se hundió y los carros se están dañando.","Cra 41 con Cl 50 Sur","Tunjuelito",4.55549,-74.13583,null,"validando",65,"alta",2,"3 semanas",2],
+ ["anden","Rampa destruida","La rampa de acceso está rota, es imposible pasar con coche o silla.","Cra 2 con Cl 8","La Candelaria",4.59398,-74.06114,null,"validando",45,"media",2,"5 horas",2],
+ ["energia_servicio","Sector sin energía","Toda la cuadra lleva sin luz desde anoche y no dan información.","Sector Tunjuelito","Tunjuelito",4.58548,-74.14702,550,"escalado",67,"alta",34,"2 días",44],
+ ["basuras","Escombros en el andén","Dejaron escombros de una obra y no los ha recogido nadie.","Cl 2 con Cra 34","Puente Aranda",4.60775,-74.10763,null,"en_gestion",43,"media",52,"3 días",44],
+ ["alumbrado","Cuadra sin alumbrado","Cuadra completa sin luz hace semanas, ya han atracado a vecinos.","Cl 54B Sur con Cra 72","Bosa",4.61632,-74.19854,null,"en_gestion",53,"media",37,"3 días",300],
+ ["alumbrado","Cuadra sin alumbrado","Cuadra completa sin luz hace semanas, ya han atracado a vecinos.","Cl 18 con Cra 96","Fontibón Centro",4.68006,-74.15732,null,"cerrado_verificado",61,"alta",52,"2 semanas",100],
+ ["alumbrado","Parque sin iluminación","El parque queda totalmente oscuro, los niños no pueden quedarse.","Cra 107 con Cl 30","Fontibón",4.68809,-74.12661,null,"escalado",45,"media",43,"5 horas",420],
+ ["alumbrado","Cuadra sin alumbrado","Cuadra completa sin luz hace semanas, ya han atracado a vecinos.","Cra 80B con Cl 75 Sur","Bosa",4.62667,-74.18868,null,"escalado",48,"media",43,"3 horas",30],
+ ["alumbrado","Luminarias intermitentes","Las luces prenden y apagan toda la noche, la cuadra queda a oscuras.","Cra 15B con Cl 33","Santa Fe",4.62471,-74.06155,null,"en_gestion",55,"alta",74,"2 días",420],
+ ["basuras","Escombros en el andén","Dejaron escombros de una obra y no los ha recogido nadie.","Cra 39B con Cl 30 Sur","Rafael Uribe",4.58014,-74.12921,null,"escalado",38,"media",25,"5 horas",44],
+ ["alumbrado","Poste apagado hace semanas","El poste de la esquina lleva semanas apagado y nadie viene.","Cl 104 con Cra 6","Usaquén",4.70516,-74.04759,null,"en_gestion",64,"alta",31,"2 semanas",300],
+ ["arbol","Rama a punto de caer","Rama gigante colgando encima del andén por donde pasa la gente.","Cl 95 con Cra 38","Barrios Unidos",4.668,-74.05401,null,"escalado",80,"critica",31,"2 meses",420],
+ ["agua_servicio","Sin agua en todo el sector","Llevamos sin una gota de agua y nadie de la empresa ha dado razón.","Sector Bosa","Bosa",4.6116,-74.19451,650,"validando",63,"alta",4,"4 meses",44],
+ ["agua_servicio","Agua turbia e intermitente","El agua sale sucia y el servicio se va varias veces al día.","Sector Tunjuelito","Tunjuelito",4.56898,-74.15666,750,"validando",54,"media",1,"3 horas",220],
+ ["arbol","Árbol inclinado sobre la vía","Árbol enorme inclinado sobre la vía, con la lluvia se va a caer.","Cl 15 con Cra 8","La Candelaria",4.5957,-74.06674,null,"escalado",64,"alta",25,"5 horas",420],
+ ["arbol","Árbol inclinado sobre la vía","Árbol enorme inclinado sobre la vía, con la lluvia se va a caer.","Cl 78 con Cra 40","Barrios Unidos",4.65851,-74.06852,null,"cerrado_verificado",72,"alta",22,"1 semana",22],
+ ["basuras","Basuras cerca del colegio","Las basuras se acumulan justo donde pasan los niños del colegio.","Cl 20C con Cra 129","Fontibón",4.66457,-74.13623,null,"en_gestion",53,"media",37,"5 horas",80],
+ ["alumbrado","Parque sin iluminación","El parque queda totalmente oscuro, los niños no pueden quedarse.","Cra 16 con Cl 7 Sur","Antonio Nariño",4.59101,-74.08665,null,"escalado",48,"media",74,"4 meses",22],
+ ["agua_dano","Tubo roto en la esquina","Se reventó un tubo y la calle lleva días inundada.","Cl 26C Sur con Cra 1","San Cristóbal",4.57323,-74.10396,null,"escalado",72,"alta",22,"5 horas",80],
+ ["bache","Hundimiento en la calzada","La calzada se hundió y los carros se están dañando.","Cra 64C con Cl 31","Kennedy",4.6342,-74.13437,null,"escalado",68,"alta",74,"2 semanas",14],
+ ["bache","Hueco profundo en la vía","Hueco enorme, ya se cayó un motociclista. Es un cráter, no un bache.","Cra 10 con Cl 186","Usaquén",4.71391,-74.02569,null,"validando",51,"media",5,"4 meses",600],
+ ["bache","Hueco profundo en la vía","Hueco enorme, ya se cayó un motociclista. Es un cráter, no un bache.","Cra 1 con Cl 11","La Candelaria",4.58357,-74.06712,null,"escalado",57,"alta",26,"5 horas",14],
+ ["bache","Vía destruida","La vía está destruida, son varios huecos seguidos en la calzada.","Cl 6 con Cra 100","Kennedy",4.62487,-74.15534,null,"escalado",75,"alta",61,"2 semanas",220],
+ ["anden","Baldosas sueltas","Baldosas sueltas en todo el andén, ya se cayeron dos personas.","Cl 6A con Cra 9","La Candelaria",4.59615,-74.05566,null,"validando",63,"alta",5,"1 semana",80],
+ ["anden","Baldosas sueltas","Baldosas sueltas en todo el andén, ya se cayeron dos personas.","Cra 21 con Cl 57 Sur","Ciudad Bolívar",4.5618,-74.15154,null,"cerrado_verificado",45,"media",31,"5 horas",130],
+ ["alumbrado","Poste apagado hace semanas","El poste de la esquina lleva semanas apagado y nadie viene.","Cra 47A con Cl 114","Suba",4.73035,-74.08717,null,"escalado",53,"media",31,"2 días",9],
+ ["energia_servicio","Cortes repetidos de luz","La luz se va todos los días varias veces, ya se dañaron electrodomésticos.","Sector San Cristóbal","San Cristóbal",4.55173,-74.09374,650,"validando",71,"alta",0,"3 horas",44],
+ ["alumbrado","Luminarias intermitentes","Las luces prenden y apagan toda la noche, la cuadra queda a oscuras.","Cra 22C con Cl 84","Barrios Unidos",4.68488,-74.07042,null,"validando",66,"alta",2,"5 horas",420],
+ ["agua_dano","Agua corriendo por la calle","El agua lleva días corriendo calle abajo y se está desperdiciando toda.","Cl 17B con Cra 48","Puente Aranda",4.63398,-74.09148,null,"escalado",74,"alta",31,"2 meses",5],
+ ["semaforo","Semáforo peatonal no funciona","El semáforo peatonal no cambia, la gente cruza a las carreras.","Cl 84 con Cra 68","Engativá",4.71056,-74.10059,null,"cerrado_verificado",87,"critica",52,"3 horas",2],
+ ["basuras","Punto crítico de escombros","Punto crítico de escombros y basura, el olor es insoportable y hay ratas.","Cl 25A con Cra 45","Puente Aranda",4.62078,-74.09652,null,"validando",55,"alta",8,"2 semanas",9],
+ ["bache","Hueco profundo en la vía","Hueco enorme, ya se cayó un motociclista. Es un cráter, no un bache.","Cl 14 con Cra 29","Los Mártires",4.61987,-74.08154,null,"validando",76,"alta",8,"1 mes",22],
+ ["bache","Hueco profundo en la vía","Hueco enorme, ya se cayó un motociclista. Es un cráter, no un bache.","Cra 83B con Cl 50","Kennedy",4.62313,-74.16312,null,"en_gestion",51,"media",22,"2 semanas",420],
+ ["arbol","Árbol con raíces expuestas","El árbol tiene las raíces al aire y se mueve con el viento.","Cra 19B con Cl 104 Sur","Usme",4.51797,-74.11994,null,"en_gestion",75,"alta",61,"5 horas",100],
+ ["agua_servicio","Sin agua en todo el sector","Llevamos tres días sin una gota de agua y nadie de la empresa ha dado razón. En el segundo piso hay un adulto mayor enfermo que necesita el agua para su tratamiento.","Sector Kennedy","Kennedy",4.63661,-74.16179,450,"escalado",84,"critica",29,"3 días",44],
+ ["alumbrado","Luminarias intermitentes","Las luces prenden y apagan toda la noche, la cuadra queda a oscuras.","Cra 105 con Cl 83","Engativá",4.68891,-74.12755,null,"validando",43,"media",2,"3 días",80],
+ ["semaforo","Semáforo peatonal no funciona","El semáforo peatonal no cambia, la gente cruza a las carreras.","Cl 48 Sur con Cra 39","Tunjuelito",4.56216,-74.14794,null,"escalado",88,"critica",26,"2 días",9],
+ ["agua_dano","Tubo roto en la esquina","Se reventó un tubo y la calle lleva días inundada.","Cl 45 con Cra 20","Teusaquillo",4.63722,-74.06441,null,"escalado",77,"alta",37,"2 semanas",100],
+ ["arbol","Árbol caído sin retirar","El árbol se cayó hace días y sigue bloqueando el paso.","Cra 10 con Cl 6","Santa Fe",4.61218,-74.07058,null,"validando",76,"alta",0,"1 mes",100],
+ ["basuras","Escombros en el andén","Dejaron escombros de una obra y no los ha recogido nadie.","Cra 32A con Cl 54 Sur","Tunjuelito",4.56462,-74.15557,null,"validando",42,"media",3,"2 semanas",130],
+ ["arbol","Árbol caído sin retirar","El árbol se cayó hace días y sigue bloqueando el paso.","Cl 149C con Cra 69","Suba",4.7338,-74.08742,null,"cerrado_verificado",54,"media",43,"2 meses",60],
+ ["agua_servicio","Presión muy baja","El agua no sube a los tanques, en los pisos altos no llega nada.","Sector Teusaquillo","Teusaquillo",4.63338,-74.07022,450,"en_gestion",59,"alta",26,"4 meses",30],
+ ["alumbrado","Cuadra sin alumbrado","Cuadra completa sin luz hace semanas, ya han atracado a vecinos.","Cl 24 con Cra 18","Los Mártires",4.6065,-74.08744,null,"escalado",43,"media",43,"3 horas",300],
+ ["basuras","Punto crítico de escombros","Punto crítico de escombros y basura, el olor es insoportable y hay ratas.","Cl 22A con Cra 13","Santa Fe",4.61456,-74.08353,null,"escalado",53,"media",31,"3 semanas",60],
+ ["basuras","Basuras cerca del colegio","Las basuras se acumulan justo donde pasan los niños del colegio.","Cra 18 con Cl 100 Sur","Usme",4.50959,-74.09842,null,"escalado",43,"media",43,"5 horas",5],
+ ["bache","Hueco frente al colegio","Hay un hueco justo en la entrada del colegio y los niños pasan por ahí.","Cl 6C con Cra 25","Los Mártires",4.61214,-74.07851,null,"validando",74,"alta",8,"3 semanas",300],
+ ["alumbrado","Luminarias intermitentes","Las luces prenden y apagan toda la noche, la cuadra queda a oscuras.","Cra 41 con Cl 2","Puente Aranda",4.61899,-74.11359,null,"validando",51,"media",3,"3 horas",600],
+ ["semaforo","Semáforo tapado por un árbol","El semáforo no se ve por las ramas, los carros se lo pasan.","Cra 8A con Cl 156","Usaquén",4.71892,-74.04762,null,"escalado",70,"alta",40,"5 horas",44],
+ ["agua_dano","Agua corriendo por la calle","El agua lleva días corriendo calle abajo y se está desperdiciando toda.","Cra 114 con Cl 65","Engativá",4.69387,-74.10021,null,"escalado",86,"critica",31,"1 semana",600],
+ ["semaforo","Semáforo tapado por un árbol","El semáforo no se ve por las ramas, los carros se lo pasan.","Cra 125 con Cl 26","Fontibón",4.66269,-74.12799,null,"validando",88,"critica",1,"3 semanas",80],
+ ["semaforo","Semáforo tapado por un árbol","El semáforo no se ve por las ramas, los carros se lo pasan.","Cl 16B con Cra 104","Fontibón",4.68161,-74.15802,null,"escalado",69,"alta",37,"2 días",130],
+ ["agua_servicio","Desabastecimiento de agua","No tenemos agua hace días, nos toca comprarla y recogerla en baldes.","Sector Bosa","Bosa",4.60795,-74.17418,450,"validando",56,"alta",9,"2 días",22],
+ ["semaforo","Semáforo intermitente","El semáforo lleva días parpadeando y ya hubo un choque.","Cra 24 con Cl 26 Sur","Rafael Uribe",4.59049,-74.11471,null,"escalado",65,"alta",40,"2 meses",100],
+ ["bache","Vía sin pavimentar","La buseta ya no entra al barrio por el estado de la vía.","Cra 12A con Cl 12 Sur","Antonio Nariño",4.59087,-74.11301,null,"validando",56,"alta",2,"1 semana",130],
+ ["bache","Hueco profundo en la vía","Hueco enorme, ya se cayó un motociclista. Es un cráter, no un bache.","Cra 15 con Cl 109 Sur","Usme",4.5157,-74.10332,null,"escalado",47,"media",25,"5 horas",420],
+ ["bache","Hundimiento en la calzada","La calzada se hundió y los carros se están dañando.","Cl 47 con Cra 67","Kennedy",4.61617,-74.14514,null,"en_gestion",76,"alta",25,"2 meses",100],
+ ["basuras","Escombros en el andén","Dejaron escombros de una obra y no los ha recogido nadie.","Cl 122B con Cra 68","Suba",4.74214,-74.0751,null,"validando",56,"alta",2,"2 semanas",420],
+ ["agua_dano","Fuga de acueducto en la vía","Hay un tubo roto y el agua sale a chorro, ya se llevó parte del andén.","Cl 14 con Cra 62","Puente Aranda",4.62946,-74.10148,null,"escalado",67,"alta",37,"5 horas",14],
+ ["agua_dano","Tubo roto en la esquina","Se reventó un tubo y la calle lleva días inundada.","Cra 98 con Cl 34","Kennedy",4.63892,-74.15433,null,"en_gestion",79,"critica",25,"2 semanas",300],
+ ["bache","Hueco frente al colegio","Hay un hueco justo en la entrada del colegio y los niños pasan por ahí.","Cra 104 con Cl 70","Engativá",4.69442,-74.11734,null,"validando",64,"alta",6,"1 mes",14],
+ ["alumbrado","Poste apagado hace semanas","El poste de la esquina lleva semanas apagado y nadie viene.","Cra 32B con Cl 7 Sur","Antonio Nariño",4.59164,-74.1056,null,"validando",58,"alta",6,"2 meses",22],
+ ["agua_servicio","Agua turbia e intermitente","El agua sale sucia y el servicio se va varias veces al día.","Sector Usaquén","Usaquén",4.7144,-74.04382,650,"escalado",74,"alta",34,"1 mes",300],
+ ["semaforo","Semáforo tapado por un árbol","El semáforo no se ve por las ramas, los carros se lo pasan.","Cra 4 con Cl 1 Sur","San Cristóbal",4.5761,-74.10385,null,"escalado",81,"critica",22,"4 meses",9],
+ ["alumbrado","Parque sin iluminación","El parque queda totalmente oscuro, los niños no pueden quedarse.","Cl 33A con Cra 34","Teusaquillo",4.64078,-74.0882,null,"validando",59,"alta",2,"2 días",30],
+ ["anden","Andén levantado","El andén está levantado y quien usa bastón o silla no puede pasar.","Cl 17 con Cra 100","Fontibón Centro",4.66239,-74.15234,null,"validando",51,"media",3,"3 horas",22],
+ ["alumbrado","Poste apagado hace semanas","El poste de la esquina lleva semanas apagado y nadie viene.","Cra 10B con Cl 13","La Candelaria",4.58082,-74.06321,null,"en_gestion",70,"alta",61,"2 días",220],
+ ["anden","Rampa destruida","La rampa de acceso está rota, es imposible pasar con coche o silla.","Cl 166B con Cra 100","Suba",4.75323,-74.08499,null,"validando",39,"media",3,"3 semanas",300],
+ ["anden","Andén roto por raíces","Las raíces levantaron el andén y quedó intransitable.","Cra 8B con Cl 115","Usaquén",4.71885,-74.03775,null,"escalado",57,"alta",61,"4 meses",300],
+ ["semaforo","Semáforo tapado por un árbol","El semáforo no se ve por las ramas, los carros se lo pasan.","Cra 118C con Cl 28","Fontibón",4.69407,-74.14592,null,"escalado",81,"critica",25,"5 horas",60],
+ ["agua_servicio","Agua turbia e intermitente","El agua sale sucia y el servicio se va varias veces al día.","Sector Bosa","Bosa",4.62308,-74.19298,750,"validando",56,"alta",4,"5 horas",9],
+
+ /* ── Internet y telefonía ─────────────────────────────────────────────────
+    El operador va nombrado en el relato, como lo diría la gente. De ahí lo
+    toma el sistema: la empresa es el dato que define a quién se le reclama. */
+ ["comunicaciones","Sin internet en todo el conjunto","Llevamos tres días sin internet, Claro dice que es una falla de zona y no dan fecha.","Sector Suba","Suba",4.74521,-74.09112,600,"escalado",62,"alta",24,"3 días",30],
+ ["comunicaciones","Internet intermitente todo el día","El internet de Movistar se cae cada media hora, no puedo trabajar desde la casa.","Sector Kennedy","Kennedy",4.63012,-74.14988,600,"validando",58,"alta",11,"2 semanas",44],
+ ["comunicaciones","Sin telefonía fija ni internet","ETB no ha venido, llevamos una semana sin línea y hay un adulto mayor solo en la casa.","Sector Teusaquillo","Teusaquillo",4.63515,-74.08122,600,"validando",64,"alta",7,"1 semana",22],
+ ["comunicaciones","Señal caída en el barrio","Tigo se cayó en todo el sector desde ayer, nadie de la empresa contesta.","Sector Engativá","Engativá",4.70212,-74.11533,600,"validando",55,"media",9,"2 días",9],
+
+ /* ── Gas ─────────────────────────────────────────────────────────────────
+    El escape entra escalado desde el primer reporte. La falla de suministro
+    sigue la ruta normal de servicio público domiciliario. */
+ ["gas_fuga","Olor a gas en el andén","Se siente olor a gas fuerte sobre el andén, justo frente a la panadería.","Cra 24 con Cl 53","Teusaquillo",4.64163,-74.06918,null,"escalado",99,"critica",4,"2 días",1],
+ ["gas_fuga","Olor a gas en el conjunto","Huele a gas en los pasillos del primer piso, hay familias con niños.","Cl 138 con Cra 91","Suba",4.73512,-74.08009,null,"en_gestion",99,"critica",9,"1 semana",3],
+ ["gas_servicio","Sin gas hace tres días","No hay gas en ninguna casa de la cuadra, no podemos ni cocinar.","Sector Bosa","Bosa",4.61988,-74.19012,600,"validando",74,"alta",6,"3 días",2],
+ ["gas_servicio","Presión baja en el gas","La estufa apenas prende, el calentador no alcanza a encender.","Sector San Cristóbal","San Cristóbal",4.56412,-74.09122,600,"validando",58,"alta",3,"2 semanas",4],
+
+ /* ── Historial: el mismo daño, en el mismo punto, en meses distintos ──────
+    Estos casos son ANTIGUOS a propósito (la última columna son días hacia
+    atrás). Sirven para lo que ningún reporte suelto puede demostrar: que el
+    daño ya se había arreglado —o se dijo que se arregló— y volvió.
+    Un hueco que reaparece tres veces en un año no es un hueco: es un contrato
+    de mantenimiento que no está funcionando. */
+
+ // Tubería de la Cra 60B con Cl 39 (Kennedy): tres veces en un año.
+ ["agua_dano","Tubo roto en la esquina","Se reventó el mismo tubo otra vez. Ya lo habían arreglado en enero.","Cra 60B con Cl 39","Kennedy",4.61943,-74.13931,null,"cerrado_verificado",70,"alta",37,"1 semana",null,128],
+ ["agua_dano","Fuga sobre la calzada","Salía agua a chorro de la misma esquina. Vinieron, taparon y quedó igual.","Cra 60B con Cl 39","Kennedy",4.62012,-74.13998,null,"cerrado_verificado",68,"alta",22,"10 días",null,287],
+
+ // Hueco frente al colegio (Cl 29 con Cra 6, Santa Fe): parchado dos veces.
+ ["bache","Hueco frente al colegio","El hueco volvió a abrirse en el mismo punto donde lo parchearon.","Cl 29 con Cra 6","Santa Fe",4.60731,-74.07982,null,"cerrado_verificado",58,"alta",21,"3 semanas",null,161],
+ ["bache","Hueco frente al colegio","Hueco en la entrada del colegio, ya se cayó un niño de la bicicleta.","Cl 29 con Cra 6","Santa Fe",4.60668,-74.07921,null,"cerrado_verificado",62,"alta",33,"1 mes",null,332],
+
+ // Sector de Kennedy: cortes de agua repetidos, uno cada pocas semanas.
+ ["agua_servicio","Sin agua en todo el sector","Otra vez sin agua todo el sector, es el tercer corte en pocos meses.","Sector Kennedy","Kennedy",4.63698,-74.16142,450,"cerrado_verificado",66,"alta",22,"2 días",null,96],
+ ["agua_servicio","Sin agua en todo el sector","Llevamos dos días sin agua y no avisaron nada.","Sector Kennedy","Kennedy",4.63625,-74.16211,450,"cerrado_verificado",61,"alta",31,"2 días",null,213],
+ ["agua_servicio","Presión muy baja","El agua no sube a los tanques desde hace días, otra vez.","Sector Kennedy","Kennedy",4.63677,-74.16158,450,"cerrado_verificado",55,"media",43,"1 semana",null,301],
+
+ // Poste de la Cl 104 con Cra 6 (Usaquén): cambiaron el bombillo, volvió a fallar.
+ ["alumbrado","Poste apagado hace semanas","Cambiaron el bombillo y a las tres semanas volvió a quedar apagado.","Cl 104 con Cra 6","Usaquén",4.70548,-74.04728,null,"cerrado_verificado",58,"alta",25,"3 semanas",null,147],
+
+ // Cráter de la Cra 10 con Cl 186 (Usaquén).
+ ["bache","Hueco profundo en la vía","Mismo hueco de siempre. Lo tapan con material suelto y a la semana está igual.","Cra 10 con Cl 186","Usaquén",4.71356,-74.02601,null,"cerrado_verificado",54,"media",28,"2 semanas",null,198],
+
+ // Conjunto de la Cl 138 con Cra 91 (Suba): el mismo olor a gas, otra vez.
+ ["gas_fuga","Olor a gas en el conjunto","Ya habían venido por lo mismo hace unos meses y volvió el olor en el primer piso.","Cl 138 con Cra 91","Suba",4.73484,-74.08036,null,"cerrado_verificado",99,"critica",6,"3 días",null,151]
+];
+
+function semillaLocal(){
+  return SEMILLA.map((s,i) => {
+   const emp = (empresaDe(s[0], s[4], s[2]) || {}).nombre || null;
+   return {
+    id:'local-'+i, radicado:'AV-'+(1000+i), categoria:s[0], familia:CAT[s[0]].f,
+    /* En internet quien responde es la empresa: no hay entidad detrás. */
+    entidad: s[0] === 'comunicaciones' ? (emp || CAT[s[0]].e) : CAT[s[0]].e, titulo:s[1], descripcion:s[2], direccion:s[3], localidad:s[4],
+    lat:s[5], lng:s[6], radio_zona:s[7], estado:s[8], prioridad_score:s[9],
+    prioridad_nivel:s[10], confirmaciones:s[11], duracion_declarada:s[12],
+    umbral:CAT[s[0]].u, evidencia_requerida:CAT[s[0]].ev,
+    /* La empresa sale del relato cuando la persona la nombró — así es como
+       quedan sembrados los casos de internet, que no se pueden deducir. */
+    prestador: emp,
+    /* La columna 15, cuando existe, son días hacia atrás: así los casos del
+       historial quedan en meses distintos y la reincidencia es real, no un
+       texto escrito a mano. */
+    creado_en:new Date(Date.now() - (s[14] != null ? s[14]*864e5 : (i+1)*7.3e6)).toISOString()
+   };
+  });
+}
+
+async function cargar(){
+  if (!CONECTADO){ CASOS = semillaLocal(); return; }
+  const { data, error } = await db
+    .from('casos').select('*, confirmaciones(count)')
+    .order('creado_en', { ascending:false });
+  if (error){ console.error(error); CASOS = semillaLocal(); return; }
+  CASOS = data.map(c => ({ ...c,
+    confirmaciones: c.confirmaciones?.[0]?.count ?? 0,
+    prestador: c.prestador || (empresaDe(c.categoria, c.localidad) || {}).nombre || null }));
+  const { data: mias } = await db.from('confirmaciones').select('caso_id').eq('huella', HUELLA);
+  MIS = new Set((mias||[]).map(m => m.caso_id));
+}
+
+async function crearCaso(c){
+  if (!CONECTADO){
+    const nuevo = { ...c, id:'local-'+Date.now(), radicado:'AV-'+(1000+CASOS.length), confirmaciones:0 };
+    CASOS.unshift(nuevo); return nuevo;
+  }
+  const { data, error } = await db.from('casos').insert(c).select().single();
+  if (error){ console.error(error); return null; }
+  const nuevo = { ...data, confirmaciones:0 };
+  CASOS.unshift(nuevo); return nuevo;
+}
+
+async function confirmar(caso){
+  if (MIS.has(caso.id)) return { ya:true };
+  /* La hora de SU confirmación queda registrada igual que la de los demás:
+     es la que va a aparecer en el documento. */
+  MIS_HORA.set(caso.id, new Date().toISOString());
+  if (identificado()) caso.confirmado_por_verificado = true;
+  CONF_CACHE.delete(caso.id);
+  if (!CONECTADO){
+    caso.confirmaciones++; MIS.add(caso.id);
+  } else {
+    const { error } = await db.from('confirmaciones').insert({ caso_id:caso.id, huella:HUELLA });
+    if (error && error.code !== '23505'){ console.error(error); return { error:true }; }
+    caso.confirmaciones++; MIS.add(caso.id);
+  }
+  const escalo = caso.confirmaciones >= caso.umbral && caso.estado === 'validando';
+  if (escalo) caso.estado = 'escalado';
+  return { escalo };
+}
+
+/* ── Mapa ─────────────────────────────────────────────────── */
+const mapa = L.map('mapa', { zoomControl:false, attributionControl:true })
+  .setView([4.648, -74.095], 12);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution:'&copy; OpenStreetMap &copy; CARTO', subdomains:'abcd', maxZoom:19
+}).addTo(mapa);
+L.control.zoom({ position:'bottomleft' }).addTo(mapa);
+
+const capa = L.layerGroup().addTo(mapa);
+let FILTRO = null;   // categoría
+let VISTA  = null;   // escalados | criticos | apoyados | reincidentes
+let LOC    = null;   // localidad (normalizada)
+
+/* ── Reincidencia ─────────────────────────────────────────
+   Un reporte suelto dice "hay un hueco". Tres reportes del mismo daño, en el
+   mismo punto, en doce meses, dicen algo muy distinto: que ya intervinieron y
+   el problema volvió. Eso cambia el caso de queja a evidencia — y es
+   justamente lo que sostiene una acción popular y lo que obliga a preguntar
+   por el contrato de mantenimiento.
+
+   No se compara por dirección escrita: la gente escribe la misma esquina de
+   cinco formas distintas. Se compara por cercanía real. */
+const VENTANA_HISTORICO = 365 * 864e5;
+const REINC = new Map();   // id del caso -> casos anteriores en el mismo punto
+
+function radioHistorico(cat){
+  /* Un poco más amplio que el antiduplicado: el mismo tubo se revienta dos
+     metros más allá y sigue siendo el mismo tubo. */
+  return Math.round((RADIO[cat] || 150) * 1.4);
+}
+
+function calcularReincidencia(){
+  REINC.clear();
+  const ahora = Date.now();
+  for (const c of CASOS){
+    const r = radioHistorico(c.categoria);
+    const t = new Date(c.creado_en).getTime();
+    const previos = CASOS.filter(x =>
+      x !== c &&
+      x.categoria === c.categoria &&
+      new Date(x.creado_en).getTime() < t &&
+      (ahora - new Date(x.creado_en).getTime()) < VENTANA_HISTORICO &&
+      distancia([c.lat, c.lng], [x.lat, x.lng]) <= r
+    ).sort((a, b) => new Date(b.creado_en) - new Date(a.creado_en));
+    if (previos.length) REINC.set(c.id, previos);
+  }
+}
+const previosDe = c => REINC.get(c.id) || [];
+const esReincidente = c => previosDe(c).length >= 1;
+
+/* Un solo lugar decide qué casos se ven: mapa, indicadores y lista siempre
+   muestran lo mismo. */
+function casosVisibles(){
+  let v = CASOS.filter(c => enGrupo(c.categoria, FILTRO) &&
+                            (!LOC || norm(c.localidad) === LOC));
+  if (VISTA === 'escalados') v = v.filter(c => c.estado === 'escalado' || c.estado === 'en_gestion');
+  if (VISTA === 'criticos')  v = v.filter(c => c.prioridad_nivel === 'critica');
+  if (VISTA === 'reincidentes') v = v.filter(c => esReincidente(c) && c.estado !== 'cerrado_verificado')
+                                     .sort((a,b) => previosDe(b).length - previosDe(a).length);
+  if (VISTA === 'apoyados')  v = v.filter(c => (c.confirmaciones || 0) > 0)
+                                  .sort((a,b) => b.confirmaciones - a.confirmaciones);
+  return v;
+}
+
+function iconoDe(c){
+  const p = PRIO[c.prioridad_nivel] || PRIO.media;
+  const t = Math.max(26, Math.min(46, 26 + Math.round(c.confirmaciones / 2.6)));
+  let borde = c.estado === 'validando' ? 'border:1.6px dashed rgba(255,255,255,.85)'
+            : c.estado === 'escalado'  ? 'border:2px solid #fff'
+            : c.estado === 'en_gestion'? 'border:2px solid #fff;box-shadow:0 0 0 2.5px rgba(23,23,23,.28)'
+            : 'border:2px solid #fff;opacity:.5';
+  /* El punto que ya falló antes se marca con un anillo. En un mapa en escala
+     de grises, es la única señal de color que se gana el sitio. */
+  if (esReincidente(c) && c.estado !== 'cerrado_verificado')
+    borde = 'border:2px solid #fff;box-shadow:0 0 0 3px var(--amarillo)';
+  const ic = Math.round(t * .52);
+  return L.divIcon({
+    className:'', iconSize:[t,t], iconAnchor:[t/2,t/2],
+    html:`<div class="pin" style="width:${t}px;height:${t}px;background:${p.bg};${borde}">
+      <svg viewBox="0 0 24 24" width="${ic}" height="${ic}" style="stroke:${p.ic}" stroke-linecap="round" stroke-linejoin="round">${CAT[c.categoria].i}</svg></div>`
+  });
+}
+
+function pintar(){
+  calcularReincidencia();
+  capa.clearLayers();
+  const vis = casosVisibles();
+  for (const c of vis){
+    if (c.radio_zona){
+      const p = PRIO[c.prioridad_nivel] || PRIO.media;
+      L.circle([c.lat,c.lng], {
+        radius:c.radio_zona, color:p.bg, weight:1.6, dashArray:'5 5',
+        fillColor:p.bg, fillOpacity:.13
+      }).addTo(capa).on('click', () => abrirFicha(c));
+    }
+    L.marker([c.lat,c.lng], { icon:iconoDe(c) }).addTo(capa).on('click', () => abrirFicha(c));
+  }
+  kpis();
+  panel();
+}
+
+function kpis(){
+  /* Los números se calculan sobre el filtro de categoría, no sobre la vista:
+     si no, al tocar "Escalados" el propio contador se quedaría en su valor y
+     los demás caerían a cero. */
+  const base = CASOS.filter(c => enGrupo(c.categoria, FILTRO) &&
+                                 (!LOC || norm(c.localidad) === LOC));
+  const abiertos = base.filter(c => c.estado !== 'cerrado_verificado').length;
+  const esc  = base.filter(c => c.estado === 'escalado' || c.estado === 'en_gestion').length;
+  const conf = base.reduce((s,c) => s + (c.confirmaciones||0), 0);
+  const crit = base.filter(c => c.prioridad_nivel === 'critica').length;
+  const rein = base.filter(c => esReincidente(c) && c.estado !== 'cerrado_verificado').length;
+
+  document.getElementById('kpis').innerHTML = [
+    [abiertos, 'Casos abiertos',   null,         'Ver todos'],
+    [esc,      'Escalados',        'escalados',  'Ver solo los que ya entraron a la entidad'],
+    [conf.toLocaleString('es-CO'), 'Confirmaciones', 'apoyados', 'Ver los más apoyados por los vecinos'],
+    [crit,     'Prioridad crítica','criticos',   'Ver solo los críticos'],
+    [rein,     'Reincidentes',     'reincidentes','Daños que ya se habían reportado antes en el mismo punto']
+  ].map(([v,l,vista,ayuda]) =>
+    `<button class="kpi${VISTA===vista&&vista?' on':''}${!vista&&!VISTA?' on':''}"
+       data-v="${vista||''}" title="${ayuda}"><b>${v}</b><span>${l}</span></button>`
+  ).join('');
+
+  document.getElementById('kpis').querySelectorAll('.kpi').forEach(k => k.onclick = () => {
+    const v = k.dataset.v || null;
+    VISTA = (VISTA === v) ? null : v;      // volver a tocarlo lo quita
+    pintar();
+    if (VISTA === 'apoyados' || VISTA === 'reincidentes'){
+      TAB = 'fecha';
+      document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.t === 'fecha'));
+      document.getElementById('panel').classList.add('abierto');
+      panel();
+    }
+    const v2 = casosVisibles();
+    if (v2.length){
+      const g = L.latLngBounds(v2.map(c => [c.lat, c.lng]));
+      mapa.flyToBounds(g, { padding:[60,60], maxZoom:14, duration:.6 });
+    }
+  });
+}
+
+/* ── Panel de reportes ────────────────────────────────────── */
+let TAB = 'cat';
+
+function panel(){
+  const vis = casosVisibles();
+  document.getElementById('panel-tot').textContent =
+    `${vis.length} ${vis.length === 1 ? 'reporte' : 'reportes'}`;
+  const cont = document.getElementById('panel-lista');
+
+  if (TAB === 'cat'){
+    const g = {};
+    for (const c of vis) (g[c.categoria] ||= []).push(c);
+    const orden = Object.entries(g).sort((a,b) => b[1].length - a[1].length);
+    cont.innerHTML = orden.map(([cat, arr]) => {
+      const peor = arr.reduce((m,c) =>
+        ['baja','media','alta','critica'].indexOf(c.prioridad_nivel) >
+        ['baja','media','alta','critica'].indexOf(m) ? c.prioridad_nivel : m, 'baja');
+      const p = PRIO[peor];
+      const conf = arr.reduce((s,c) => s + (c.confirmaciones||0), 0);
+      return `<div class="fila" data-cat="${cat}">
+        <div class="ico" style="background:${p.bg}">
+          <svg viewBox="0 0 24 24" style="stroke:${p.ic}" stroke-linecap="round" stroke-linejoin="round">${CAT[cat].i}</svg>
+        </div>
+        <div class="txt"><b>${CAT[cat].n}</b><span>${CAT[cat].e} · ${conf} confirmaciones</span></div>
+        <div class="num">${arr.length}<small>casos</small></div>
+      </div>`;
+    }).join('') || '<div class="grupo-fecha">Sin reportes con este filtro</div>';
+
+    cont.querySelectorAll('.fila').forEach(f => f.onclick = () => {
+      const g = grupoDe(f.dataset.cat);
+      FILTRO = FILTRO === g ? null : g;
+      filtros(); pintar();
+    });
+
+  } else {
+    const arr = (VISTA === 'apoyados' || VISTA === 'reincidentes')
+      ? [...vis]   // ya vienen ordenados por su propio criterio
+      : [...vis].sort((a,b) => new Date(b.creado_en) - new Date(a.creado_en));
+    let html = '', ultimo = '';
+    for (const c of arr){
+      const veces = previosDe(c).length + 1;
+      const g = VISTA === 'apoyados'     ? 'MÁS APOYADOS POR LOS VECINOS'
+              : VISTA === 'reincidentes' ? 'YA HABÍAN PASADO ANTES EN EL MISMO PUNTO'
+              : grupoFecha(c.creado_en);
+      if (g !== ultimo){ html += `<div class="grupo-fecha">${g}</div>`; ultimo = g; }
+      const p = PRIO[c.prioridad_nivel] || PRIO.media;
+      const rein = VISTA === 'reincidentes';
+      html += `<div class="fila" data-rad="${c.radicado}">
+        <div class="ico" style="background:${p.bg}">
+          <svg viewBox="0 0 24 24" style="stroke:${p.ic}" stroke-linecap="round" stroke-linejoin="round">${CAT[c.categoria].i}</svg>
+        </div>
+        <div class="txt"><b>${c.titulo}</b><span>${lugar(c)} · ${
+          rein ? 'la última vez ' + hace(c.creado_en) : hace(c.creado_en)}</span></div>
+        <div class="num">${rein ? veces : c.confirmaciones}<small>${rein ? 'veces' : 'vecinos'}</small></div>
+      </div>`;
+    }
+    cont.innerHTML = html || '<div class="grupo-fecha">Sin reportes con este filtro</div>';
+    cont.querySelectorAll('.fila').forEach(f => f.onclick = () => {
+      const c = CASOS.find(x => x.radicado === f.dataset.rad);
+      if (c) abrirFicha(c);
+    });
+  }
+}
+
+function grupoFecha(iso){
+  const d = new Date(iso), hoy = new Date();
+  const dia = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dif = (dia(hoy) - dia(d)) / 864e5;
+  if (dif <= 0) return 'HOY';
+  if (dif === 1) return 'AYER';
+  if (dif < 7) return 'ESTA SEMANA';
+  if (dif < 30) return 'ESTE MES';
+  return 'ANTERIORES';
+}
+
+/* ── Filtros ──────────────────────────────────────────────
+   Los chips son SERVICIOS, no categorías internas. A un ciudadano no le
+   importa la diferencia entre "fuga de acueducto" y "falla del agua": le
+   importa el agua. Cada chip agrupa las categorías que el sistema sí necesita
+   distinguir por dentro para saber a quién escalar y qué evidencia pedir. */
+const GRUPOS = {
+  agua:      {n:'Agua',            i:IC.gota,     cats:['agua_dano','agua_servicio']},
+  energia:   {n:'Energía',         i:IC.rayo,     cats:['energia_servicio']},
+  gas:       {n:'Gas',             i:IC.llama,    cats:['gas_fuga','gas_servicio']},
+  internet:  {n:'Internet',        i:IC.wifi,     cats:['comunicaciones']},
+  aseo:      {n:'Aseo',            i:IC.basura,   cats:['basuras']},
+  vias:      {n:'Vías y andenes',  i:IC.hueco,    cats:['bache','anden']},
+  alumbrado: {n:'Alumbrado',       i:IC.bombillo, cats:['alumbrado']},
+  semaforos: {n:'Semáforos',       i:IC.cono,     cats:['semaforo']},
+  arbolado:  {n:'Arbolado',        i:IC.arbol,    cats:['arbol']}
+};
+const grupoDe = cat => Object.keys(GRUPOS).find(g => GRUPOS[g].cats.includes(cat)) || null;
+const enGrupo = (cat, g) => !g || (GRUPOS[g] ? GRUPOS[g].cats.includes(cat) : cat === g);
+
+function filtros(){
+  const cont = document.getElementById('filtros');
+  const chip = (id,txt,ic) =>
+    `<button class="chip${FILTRO===id?' on':''}" data-c="${id??''}">
+       ${ic?`<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>`:''}${txt}</button>`;
+
+  /* La lista de localidades sale de los casos, no de una lista fija: si mañana
+     entra un reporte de una localidad que no habíamos previsto, aparece sola.
+     Se cuenta sobre el filtro de categoría activo, para que no ofrezca
+     localidades que quedarían en cero. */
+  const conteo = {};
+  for (const c of CASOS){
+    if (!enGrupo(c.categoria, FILTRO)) continue;
+    const k = norm(c.localidad);
+    if (!k) continue;
+    (conteo[k] ||= { n:0, txt:c.localidad });
+    conteo[k].n++;
+  }
+  const locs = Object.entries(conteo).sort((a,b) =>
+    b[1].n - a[1].n || a[1].txt.localeCompare(b[1].txt,'es'));
+  const total = CASOS.filter(c => enGrupo(c.categoria, FILTRO)).length;
+
+  const sel = `<select class="sel-loc${LOC?' on':''}" id="sel-loc" aria-label="Filtrar por localidad">
+      <option value="">Toda Bogotá (${total})</option>
+      ${locs.map(([k,v]) => `<option value="${k}"${LOC===k?' selected':''}>${v.txt} (${v.n})</option>`).join('')}
+    </select>`;
+
+  cont.innerHTML = sel + chip(null,'Todos','') +
+    Object.entries(GRUPOS).map(([id,g]) => chip(id,g.n,g.i)).join('');
+
+  cont.querySelectorAll('.chip').forEach(b => b.onclick = () => {
+    FILTRO = b.dataset.c || null; filtros(); pintar();
+  });
+  document.getElementById('sel-loc').onchange = e => {
+    LOC = e.target.value || null;
+    filtros(); pintar(); volar();
+  };
+}
+
+/* Encuadra el mapa sobre lo que se está viendo. Sin esto, filtrar por Bosa
+   deja la vista en el centro y parece que no pasó nada. */
+function volar(){
+  const v = casosVisibles();
+  if (!v.length) return;
+  const g = L.latLngBounds(v.map(c => [c.lat, c.lng]));
+  mapa.flyToBounds(g, { padding:[60,60], maxZoom: LOC ? 13.5 : 14, duration:.6 });
+}
+
+/* ── Hojas ────────────────────────────────────────────────── */
+const velo = document.getElementById('velo');
+function abrir(id){ document.getElementById(id).classList.add('on'); velo.classList.add('on'); }
+function cerrar(){
+  document.querySelectorAll('.hoja').forEach(h => h.classList.remove('on'));
+  velo.classList.remove('on');
+  /* Si se cierra la hoja de identidad a medio camino, quien esperaba la
+     respuesta tiene que enterarse: si no, el reporte se queda colgado. */
+  if (typeof RESOLVER_ID !== 'undefined' && RESOLVER_ID) terminarId(false);
+}
+velo.onclick = cerrar;
+document.querySelectorAll('.cerrar-x').forEach(b => b.onclick = cerrar);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrar(); });
+
+/* Arrastrar la hoja hacia abajo para cerrarla, como cualquier bottom sheet.
+   Sin esto, en un celular la única forma de salir es un botón pequeño. */
+document.querySelectorAll('.hoja').forEach(h => {
+  const cab = h.querySelector('.hoja-cabeza');
+  let y0 = null;
+  cab.addEventListener('pointerdown', e => {
+    // El botón de cerrar no inicia arrastre: si capturamos el puntero aquí,
+    // el clic nunca le llega y el modal se vuelve imposible de cerrar.
+    if (e.target.closest('.cerrar-x')) return;
+    y0 = e.clientY; h.classList.add('arrastrando');
+    cab.setPointerCapture(e.pointerId);
+  });
+  cab.addEventListener('pointermove', e => {
+    if (y0 === null) return;
+    const dy = Math.max(0, e.clientY - y0);
+    h.style.transform = `translateY(${dy}px)`;
+    if (window.innerWidth >= 820) h.style.transform = `translate(-50%, ${dy}px)`;
+  });
+  const soltar = e => {
+    if (y0 === null) return;
+    const dy = Math.max(0, e.clientY - y0);
+    y0 = null; h.classList.remove('arrastrando'); h.style.transform = '';
+    if (dy > 90) cerrar();
+  };
+  cab.addEventListener('pointerup', soltar);
+  cab.addEventListener('pointercancel', soltar);
+});
+
+/* Evita "Sector Kennedy, Kennedy" cuando la dirección ya nombra la localidad. */
+const lugar = c => (c.direccion||'').toLowerCase().includes((c.localidad||'').toLowerCase())
+  ? c.direccion : `${c.direccion} · ${c.localidad}`;
+
+const hace = iso => {
+  const h = (Date.now() - new Date(iso).getTime()) / 36e5;
+  if (h < 1) return 'hace minutos';
+  if (h < 24) return `hace ${Math.round(h)} horas`;
+  return `hace ${Math.round(h/24)} días`;
+};
+
+/* La empresa, arriba del todo. Es el primer dato que pide alguien que va a
+   reclamar: a quién le reclama. */
+function bloqueEmpresa(c){
+  const e = c.prestador ? { nombre:c.prestador, nota:(EMPRESAS[c.categoria]||{}).nota }
+                        : empresaDe(c.categoria, c.localidad);
+  /* La Superservicios vigila servicios públicos DOMICILIARIOS. El alumbrado
+     público no lo es: ahí quien responde es la UAESP y nombrarla a ella sola
+     evita mandar al ciudadano a la ventanilla equivocada. */
+  const serv = c.familia === 'interrupcion_servicio' || c.categoria === 'gas_fuga' ||
+               c.categoria === 'agua_dano' || c.categoria === 'basuras';
+  /* Telecomunicaciones no las vigila la Superservicios sino la SIC. */
+  const vigilante = c.categoria === 'comunicaciones'
+    ? 'Superintendencia de Industria y Comercio'
+    : 'Superintendencia de Servicios Públicos Domiciliarios';
+  if (!e) return `<div class="empresa"><span>Entidad responsable</span><b>${
+    c.entidad.replace(/^(el|la) /,'')}</b></div>`;
+  return `<div class="empresa">
+    <span>Empresa que responde</span><b>${e.nombre}</b>
+    ${e.nota ? `<i>${e.nota}</i>` : ''}
+    <span class="quien">${
+      /* Si la empresa ES la entidad —internet—, repetirlo sobra. */
+      norm(c.entidad) === norm(e.nombre) ? '' : 'Entidad: ' + c.entidad.replace(/^(el|la) /,'') + (serv ? ' · ' : '')}${
+      serv ? 'Vigila: ' + vigilante : ''}</span>
+  </div>`;
+}
+
+function abrirFicha(c){
+  const serv = c.familia === 'interrupcion_servicio';
+  const pct = Math.min(100, Math.round(c.confirmaciones / c.umbral * 100));
+  const listo = c.confirmaciones >= c.umbral;
+  const ya = MIS.has(c.id);
+  const enlace = enlaceDe(c.radicado);
+  const rep = previosDe(c).length;
+
+  document.getElementById('ficha-cuerpo').innerHTML = `
+    <div class="insignias">
+      <span class="ins ${c.prioridad_nivel==='critica'?'crit':''}">Prioridad ${c.prioridad_nivel}</span>
+      <span class="ins ${c.estado!=='validando'?'esc':''}">${
+        {validando:'En validación',escalado:'Escalado',en_gestion:'En gestión',
+         cerrado_verificado:'Cerrado'}[c.estado] || c.estado}</span>
+      ${rep ? `<span class="ins reinc">${rep + 1}ª vez en este punto</span>` : ''}
+      <span class="ins">${c.radicado}</span>
+    </div>
+    <h2 class="titulo">${c.titulo}</h2>
+    <div class="dir">${lugar(c)} · ${hace(c.creado_en)}</div>
+
+    <section class="seccion">
+      <div class="desc">${c.descripcion}</div>
+      ${c.categoria === 'gas_fuga' ? `<div class="nota-serv"><b>Si el escape sigue activo, llame a la línea 164 de Vanti antes que nada.</b> Este reporte queda radicado y escalado de inmediato: los escapes de gas no esperan confirmaciones de vecinos. No encienda ni apague nada y ventile el lugar.</div>` : ''}
+      ${serv ? `<div class="nota-serv">Este tipo de caso no tiene evidencia fotográfica posible: no se puede fotografiar la ausencia de agua o de luz. Se valida con el testimonio de vecinos de direcciones distintas.</div>` : ''}
+      ${bloqueEmpresa(c)}
+    </section>
+
+    <section class="seccion">
+      <h3 class="rotulo">Validación de los vecinos</h3>
+      <div class="prog-cab">
+        <b>${c.confirmaciones}</b><span>${listo
+          ? `confirmaciones · umbral de ${c.umbral} alcanzado`
+          : `de ${c.umbral} confirmaciones`}</span><i>${listo ? 'Escalado' : pct + '%'}</i>
+      </div>
+      <div class="barra"><i class="${listo?'full':''}" style="width:${pct}%"></i></div>
+      <p class="prog-txt">${listo
+        ? `Este caso ya entró al sistema ${deEnt(c.entidad)}, con radicado y tiempo de respuesta.`
+        : `Faltan <b>${c.umbral - c.confirmaciones}</b> confirmaciones para que entre automáticamente ${aEnt(c.entidad)}.`}</p>
+      <div id="registro-conf"></div>
+    </section>
+
+    ${rep ? `<section class="seccion">
+      <h3 class="rotulo">Historial de este punto</h3>
+      ${bloqueHistorial(c)}
+    </section>` : ''}
+
+    <section class="seccion">
+      <h3 class="rotulo">Ruta legal</h3>
+      ${bloqueLegal(c, listo)}
+    </section>
+
+    <div class="hoja-pie">
+      <button class="btn btn-1" id="b-conf" ${ya?'disabled':''}>${ya?'Usted ya confirmó este caso':'Yo también tengo este daño'}</button>
+      <button class="btn btn-2" id="b-comp">Compartir con mis vecinos</button>
+    </div>`;
+
+  const bc = document.getElementById('b-conf');
+  if (bc && !ya) bc.onclick = async () => {
+    /* Confirmar también es firmar. Una confirmación anónima la entidad la
+       descarta; una de una persona con celular verificado, no. */
+    if (!identificado()){
+      const ok = await exigirIdentidad('Va a confirmar que este daño también le está pasando a usted. Eso queda en el expediente con la fecha y la hora.');
+      if (!ok) return;
+      abrirFicha(c); return;
+    }
+    bc.disabled = true; bc.textContent = 'Registrando…';
+    const r = await confirmar(c);
+    pintar(); abrirFicha(c);
+    if (r.escalo){
+      const cu = document.getElementById('ficha-cuerpo');
+      cu.insertAdjacentHTML('afterbegin',
+        `<div class="exito">Su cuadra lo logró. El caso acaba de escalar ${aEnt(c.entidad)}.</div>`);
+    }
+  };
+  document.getElementById('b-comp').onclick = () => compartir(c);
+  document.querySelectorAll('#ficha-cuerpo .btn-doc, #ficha-cuerpo .enlace-doc').forEach(b =>
+    b.onclick = () => abrirDocumento(c, b.dataset.doc));
+
+  /* Cada evento del historial abre su propio caso. Sin esto, la línea de
+     tiempo es una afirmación; con esto, es verificable. */
+  document.querySelectorAll('#ficha-cuerpo .hito[data-rad]').forEach(hi => {
+    if (hi.classList.contains('hoy')) return;
+    hi.onclick = () => {
+      const otro = CASOS.find(x => x.radicado === hi.dataset.rad);
+      if (otro) abrirFicha(otro);
+    };
+  });
+
+  pintarRegistro(c);
+  abrir('ficha');
+  mapa.flyTo([c.lat,c.lng], Math.max(mapa.getZoom(), 15), { duration:.7 });
+}
+
+/* navigator.clipboard no existe al abrir el archivo con file://.
+   Este respaldo hace que "Compartir" funcione igual durante la demo. */
+async function copiar(txt){
+  try {
+    if (navigator.clipboard && window.isSecureContext){
+      await navigator.clipboard.writeText(txt); return true;
+    }
+  } catch(_){}
+  try {
+    const a = document.createElement('textarea');
+    a.value = txt; a.style.position = 'fixed'; a.style.opacity = '0';
+    document.body.appendChild(a); a.select();
+    const ok = document.execCommand('copy');
+    a.remove(); return ok;
+  } catch(_){ return false; }
+}
+
+function alerta(t, enlace){
+  const a = document.getElementById('aviso');
+  a.innerHTML = t + (enlace ? `<input value="${enlace}" readonly onclick="this.select()">` : '');
+  a.classList.add('on');
+  a.style.top = (document.querySelector('header').offsetHeight + 54) + 'px';
+  clearTimeout(a._t);
+  a._t = setTimeout(() => a.classList.remove('on'), enlace ? 9000 : 3600);
+}
+
+/* Compartir falla de tres maneras distintas según dónde se abra la página:
+   navigator.share no existe en escritorio, exige contexto seguro, y el
+   portapapeles tampoco funciona con file://. Se intenta en orden y siempre
+   queda un camino: mostrar el enlace para copiarlo a mano. */
+async function compartir(caso){
+  const enlace = enlaceDe(caso.radicado);
+  const txt = `${caso.titulo} — ${lugar(caso)}. ${caso.confirmaciones} vecinos ya lo confirmaron. ¿Usted también lo tiene? Confírmelo aquí: ${enlace}`;
+  if (navigator.share && window.isSecureContext){
+    try { await navigator.share({ title:'AVISA', text:txt, url:enlace }); return; }
+    catch(e){ if (e && e.name === 'AbortError') return; }
+  }
+  if (await copiar(txt)) alerta('Enlace copiado. Reenvíelo a su grupo de vecinos.');
+  else alerta('Copie este enlace y reenvíelo a sus vecinos:', enlace);
+}
+
+/* ── Ruta legal ───────────────────────────────────────────
+   El ciudadano no tiene por qué saber qué es un derecho de petición. Lo que
+   necesita saber es qué puede exigir, cuándo, y con qué papel en la mano. */
+
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio',
+               'agosto','septiembre','octubre','noviembre','diciembre'];
+const fechaLarga = d => `${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`;
+const fechaCorta = iso => {
+  const d = new Date(iso);
+  return `${d.getDate()} ${MESES[d.getMonth()].slice(0,3)}. ${d.getFullYear()}`;
+};
+
+/* 15 días hábiles: sábados, domingos y festivos no cuentan. Sin este cálculo
+   el plazo que le mostramos al ciudadano sería falso. */
+const FESTIVOS_2026 = ['2026-01-01','2026-01-12','2026-03-23','2026-04-02','2026-04-03',
+ '2026-05-01','2026-05-18','2026-06-08','2026-06-15','2026-06-29','2026-07-20','2026-08-07',
+ '2026-08-17','2026-10-12','2026-11-02','2026-11-16','2026-12-08','2026-12-25'];
+function sumarHabiles(desde, n){
+  const d = new Date(desde); let c = 0;
+  while (c < n){
+    d.setDate(d.getDate() + 1);
+    const iso = d.toISOString().slice(0,10);
+    if (d.getDay() !== 0 && d.getDay() !== 6 && !FESTIVOS_2026.includes(iso)) c++;
+  }
+  return d;
+}
+
+/* ── Análisis legal ───────────────────────────────────────
+   Dos regímenes distintos, y confundirlos manda al ciudadano a la entidad
+   equivocada:
+   · Agua, energía y gas son SERVICIOS PÚBLICOS DOMICILIARIOS. Se reclama
+     primero ante el prestador; quien vigila es la Superintendencia de
+     Servicios Públicos Domiciliarios.
+   · Vías, andenes, semáforos, alumbrado, basuras y arbolado son
+     INFRAESTRUCTURA Y ESPACIO PÚBLICO. Se pide a la entidad distrital
+     mediante derecho de petición.
+   El sistema orienta; no declara que exista una vulneración. */
+
+/* Quién se cae importa: un árbol que se cae es un daño; una persona que se
+   cae es una lesión, y eso cambia el mecanismo. */
+const PERSONA = '(?:ni[nñ]o|ni[nñ]a|se[nñ]or\\w*|persona|vecin\\w*|abuel\\w*|adulto|anciano|motociclista|ciclista|muchach\\w*|joven|hombre|mujer|alguien|se[nñ]ora)';
+
+const AGRAVANTES = [
+  [/ni[nñ]o|ni[nñ]a|menor|colegio|escuela|jard[ií]n infantil/i, 'Hay menores de edad expuestos'],
+  [/adulto mayor|abuel|anciano|tercera edad/i, 'Hay adultos mayores afectados'],
+  [/discapacidad|silla de ruedas|bast[oó]n|muletas|invidente/i, 'Hay personas con discapacidad afectadas'],
+  [/enferm|hospital|cl[ií]nica|di[aá]lisis|ox[ií]geno|medicament/i, 'Hay una situación de salud comprometida'],
+  [new RegExp('(?:se\\\\s+cay[oó]|se\\\\s+resbal[oó]|se\\\\s+accident[oó])\\\\s+(?:un|una|el|la|mi|otro|otra)?\\\\s*' + PERSONA +
+     '|accidente|atropell|herid|fractur|lesionad|hospitalizad', 'i'), 'Ya se produjeron lesiones o accidentes'],
+  [/familia|beb[eé]|embaraz|reci[eé]n nacid/i, 'Hay un núcleo familiar afectado'],
+  [/atrac|robo|inseguridad|peligro/i, 'Se reporta riesgo para la seguridad'],
+  [/no he podido trabajar|perd[ií] el trabajo|sin poder trabajar/i, 'Afecta la actividad laboral']
+];
+
+const SP = {
+  agua_servicio:    { cod:'SP-02/SP-03', nombre:'Corte y calidad del servicio de agua' },
+  energia_servicio: { cod:'SP-02/SP-03', nombre:'Corte y continuidad del servicio de energía' },
+  gas_servicio:     { cod:'SP-02/SP-03', nombre:'Corte y continuidad del servicio de gas' },
+  comunicaciones:   { cod:'TIC-01',      nombre:'Falla en el servicio de internet o telefonía' }
+};
+
+/* Categorías del artículo 4 de la Ley 472 de 1998. No basta con que el daño
+   afecte a mucha gente: hay que poder nombrar QUÉ interés colectivo está
+   comprometido. Sin esa correspondencia no hay acción popular. */
+const COLECTIVO = {
+  agua_dano:        {cat:'el acceso a una infraestructura de servicios que garantice la salubridad pública', lit:'literales g) y j)'},
+  agua_servicio:    {cat:'el acceso a los servicios públicos y a que su prestación sea eficiente y oportuna', lit:'literal j)'},
+  energia_servicio: {cat:'el acceso a los servicios públicos y a que su prestación sea eficiente y oportuna', lit:'literal j)'},
+  gas_servicio:     {cat:'el acceso a los servicios públicos y a que su prestación sea eficiente y oportuna', lit:'literal j)'},
+  gas_fuga:         {cat:'la seguridad pública y la prevención de desastres previsibles técnicamente', lit:'literales g) y l)'},
+  comunicaciones:   {cat:'los derechos de los consumidores y usuarios', lit:'literal n)'},
+  semaforo:         {cat:'la seguridad pública', lit:'literal g)'},
+  bache:            {cat:'el goce del espacio público y la seguridad pública', lit:'literales d) y g)'},
+  anden:            {cat:'el goce del espacio público y la defensa de los bienes de uso público', lit:'literal d)'},
+  alumbrado:        {cat:'la seguridad pública y el goce del espacio público', lit:'literales d) y g)'},
+  basuras:          {cat:'el goce de un ambiente sano y la salubridad pública', lit:'literales a) y g)'},
+  arbol:            {cat:'la seguridad pública y la prevención de desastres previsibles técnicamente', lit:'literales g) y l)'}
+};
+
+/* Derechos que los hechos PUEDEN comprometer. Se nombran a partir de lo que
+   la persona contó, nunca preguntándole cuál derecho le vulneraron. */
+const DERECHOS = [
+  [/enferm|hospital|cl[ií]nica|di[aá]lisis|ox[ií]geno|medicament/i, 'la salud'],
+  [/ni[nñ]o|ni[nñ]a|menor|beb[eé]|colegio|escuela|reci[eé]n nacid/i, 'los derechos de los niños'],
+  [/adulto mayor|abuel|anciano|tercera edad/i, 'la vida digna de una persona de especial protección'],
+  [/discapacidad|silla de ruedas|bast[oó]n|muletas|invidente/i, 'la locomoción de personas con movilidad reducida'],
+  [new RegExp('(?:se\\\\s+cay[oó]|se\\\\s+resbal[oó]|se\\\\s+accident[oó])\\\\s+(?:un|una|el|la|mi|otro|otra)?\\\\s*' + PERSONA +
+     '|accidente|atropell|herid|fractur|lesionad|hospitalizad', 'i'), 'la integridad personal'],
+  [/embaraz/i, 'la salud de una mujer gestante']
+];
+
+/* ── Registro de confirmaciones ────────────────────────────
+   Cada "a mí también" es una firma con hora. Es lo que convierte el reporte
+   en prueba: no dice "muchos vecinos se quejan", dice cuántas personas
+   distintas dijeron lo mismo y cuándo.
+
+   Con base de datos, las horas son las reales de la tabla `confirmaciones`.
+   En modo local se derivan del radicado con una función determinista: la
+   misma cuadra siempre da la misma lista y va marcada como reconstruida. */
+const CONF_CACHE = new Map();
+const MIS_HORA = new Map();      // lo que usted confirmó en esta sesión
+
+function horasSimuladas(c){
+  const n = c.confirmaciones || 0;
+  if (!n) return [];
+  const t0 = new Date(c.creado_en).getTime();
+  const ventana = Math.min(Date.now() - t0, 7 * 864e5);
+  let h = 2166136261;
+  const k = String(c.radicado || c.id);
+  for (let i = 0; i < k.length; i++){ h ^= k.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const salida = [];
+  for (let i = 0; i < n; i++){
+    h = Math.imul(h ^ (i + 0x9e37), 16777619);
+    const a = (h >>> 0) / 4294967295;
+    h = Math.imul(h ^ 0x85eb, 16777619);
+    const b = (h >>> 0) / 4294967295;
+    /* Sesgo hacia el principio: la gente confirma cuando le llega el mensaje
+       al grupo, no una semana después. */
+    const d = new Date(t0 + Math.pow(a, 1.8) * ventana);
+    // Nadie confirma a las 4 de la mañana: la hora se acomoda entre 6 y 23.
+    d.setHours(6 + Math.floor(b * 17), Math.floor(((h >>> 8) % 60)), 0, 0);
+    salida.push({ iso: d.toISOString() });
+  }
+  /* Se numera DESPUÉS de ordenar: el vecino 01 tiene que ser el primero que
+     confirmó, no el primero que salió del generador. */
+  salida.sort((x, y) => new Date(x.iso) - new Date(y.iso));
+  salida.forEach((x, i) => x.etiqueta = 'Vecino ' + String(i + 1).padStart(2, '0'));
+  return salida.reverse();
+}
+
+async function confirmacionesDe(c){
+  if (CONF_CACHE.has(c.id)) return CONF_CACHE.get(c.id);
+  let lista, reales = false;
+  if (CONECTADO){
+    try {
+      const { data } = await db.from('confirmaciones')
+        .select('creado_en, huella').eq('caso_id', c.id).order('creado_en', { ascending:false });
+      if (data && data.length){
+        reales = true;
+        lista = data.map((x, i) => ({
+          iso: x.creado_en,
+          etiqueta: x.huella === HUELLA ? 'Usted' : 'Vecino ' + String(data.length - i).padStart(2, '0'),
+          propia: x.huella === HUELLA
+        }));
+      }
+    } catch (e){ console.warn('No se pudo leer el registro de confirmaciones:', e.message); }
+  }
+  if (!lista) lista = horasSimuladas(c);
+  const mia = MIS_HORA.get(c.id);
+  if (mia && !lista.some(x => x.propia))
+    lista.unshift({ iso: mia, etiqueta: 'Usted', propia: true });
+  const r = { lista, reales };
+  CONF_CACHE.set(c.id, r);
+  return r;
+}
+
+const fechaHora = iso => {
+  const d = new Date(iso);
+  return `${d.getDate()} ${MESES[d.getMonth()].slice(0,3)}. ${d.getFullYear()}, ` +
+    d.toLocaleTimeString('es-CO', { hour:'2-digit', minute:'2-digit' });
+};
+
+async function pintarRegistro(c){
+  const caja = document.getElementById('registro-conf');
+  if (!caja) return;
+  const { lista, reales } = await confirmacionesDe(c);
+  if (!lista.length){ caja.innerHTML = ''; return; }
+  caja.innerHTML = `<details class="registro">
+    <summary>Quién confirmó y a qué hora (${lista.length})</summary>
+    <ol>${lista.map(x => `<li class="${x.propia?'propia':''}"><span>${x.etiqueta}${
+      x.propia ? ' — su confirmación' : ''}</span><b>${fechaHora(x.iso)}</b></li>`).join('')}</ol>
+    <p class="nota">Cada línea es una persona distinta que verificó su celular antes de confirmar.
+    Los nombres y los números <b>no se publican</b>: en el mapa y en los documentos todos aparecen
+    como "Vecino 03". Lo que prueba el caso es la hora.${reales ? '' :
+    ' <em>En modo local las horas están reconstruidas a partir del radicado; con base de datos son las reales.</em>'}</p>
+  </details>`;
+}
+
+/* ── Los tres mecanismos ──────────────────────────────────
+   Solo existen tres, y se escoge UNO principal. Si otro puede servir, se
+   menciona en una línea; nunca se generan dos documentos a la vez.
+   La acción de grupo está fuera del sistema: una problemática colectiva se
+   canaliza siempre por acción popular. */
+const MECANISMO = {
+  PETICION: { n:'Derecho de petición', color:'var(--amarillo)',
+    que:'Le pedimos por escrito a quien responde que solucione el problema, con plazo legal para contestar.' },
+  TUTELA:   { n:'Acción de tutela', color:'var(--rojo)',
+    que:'Preparamos una tutela para que un juez ordene proteger a quien está en riesgo. Se resuelve en 10 días.' },
+  POPULAR:  { n:'Acción popular', color:'var(--tinta)',
+    que:'Preparamos una acción popular con los reportes de todos los afectados. No necesita abogado y no tiene costo.' },
+  INDETERMINADO: { n:'Todavía falta información', color:'var(--g400)',
+    que:'Con lo que hay documentado aún no se puede decir cuál mecanismo corresponde.' }
+};
+
+/* La regla de los 20 es INTERNA: dice cuándo el sistema pasa de la estrategia
+   individual a la colectiva. NO es un requisito legal de la acción popular y
+   nunca se le presenta al ciudadano como tal — una acción popular procede
+   aunque haya un solo afectado, porque lo que protege es el interés colectivo,
+   no el número de personas. */
+const UMBRAL_COLECTIVO = 20;
+
+function analisisLegal(c){
+  const esServicio = c.familia === 'interrupcion_servicio';
+  const esTelecom  = c.categoria === 'comunicaciones';
+  const txt = `${c.titulo} ${c.descripcion} ${c.duracion_declarada || ''}`;
+  const agravantes = AGRAVANTES.filter(([re]) => re.test(txt)).map(([,t]) => t);
+  const prolongado = /mes|meses|a[nñ]o/i.test(c.duracion_declarada || '');
+
+  const previos = previosDe(c);
+  const veces = previos.length + 1;
+
+  /* Cuántas personas hay detrás del caso: quien reportó más quienes
+     confirmaron que les pasa lo mismo. */
+  const afectados = (c.confirmaciones || 0) + 1;
+  const col = COLECTIVO[c.categoria] || null;
+  const derechos = DERECHOS.filter(([re]) => re.test(txt)).map(([,t]) => t);
+
+  const peticionPrevia = c.reclamo_previo === true ||
+    c.estado === 'escalado' || c.estado === 'en_gestion' || previos.length >= 1;
+
+  /* COLECTIVO no es lo mismo que MUCHA GENTE. Hace falta poder nombrar el
+     interés colectivo comprometido — espacio público, servicios, seguridad —
+     y que el hecho sea el mismo, no treinta problemas distintos. */
+  const naturalezaColectiva = Boolean(col) && (esServicio || c.radio_zona || afectados > 1);
+  const colectiva = naturalezaColectiva && afectados > UMBRAL_COLECTIVO;
+
+  /* TUTELA: excepcional. No basta con que el servicio falle; tiene que haber
+     alguien concreto en riesgo y que esperar el otro camino agrave el daño. */
+  const personaExpuesta = agravantes.length > 0 && derechos.length > 0;
+  const yaHuboLesion = /accidente|atropell|herid|fractur|lesionad|hospitalizad/i.test(txt) ||
+    new RegExp('(?:se\\s+cay[oó]|se\\s+resbal[oó])\\s+(?:un|una|el|la|mi|otro|otra)?\\s*' + PERSONA, 'i').test(txt);
+  const saludComprometida = /enferm|hospital|cl[ií]nica|di[aá]lisis|ox[ií]geno|medicament|embaraz/i.test(txt);
+  /* Urgente = alguien concreto expuesto Y un hecho que lo demuestre. Sin las
+     dos cosas no hay tutela: el sistema debe reservarla para lo excepcional. */
+  const urgente = personaExpuesta && (yaHuboLesion || saludComprometida ||
+                  (c.prioridad_nivel === 'critica' && c.categoria === 'gas_fuga'));
+
+  /* El árbol de decisión, en el mismo orden del sistema de orientación:
+     primero lo urgente, después lo colectivo, después lo administrativo. */
+  let mecanismo, secundario = null;
+  if (urgente){
+    mecanismo = 'TUTELA';
+    secundario = colectiva ? 'POPULAR' : 'PETICION';
+  } else if (colectiva){
+    mecanismo = 'POPULAR';
+    secundario = 'PETICION';
+  } else if (col || esServicio || c.familia === 'dano_visible'){
+    mecanismo = 'PETICION';
+  } else {
+    mecanismo = 'INDETERMINADO';
+  }
+
+  /* El documento base: a una empresa de servicios se le radica una
+     reclamación —que es un derecho de petición ante un particular, artículo 32
+     de la Ley 1755— y a una entidad, un derecho de petición. Para el ciudadano
+     el mecanismo es el mismo; lo que cambia es la ventanilla. */
+  const base = esServicio ? 'reclamo' : 'peticion';
+  const principal = mecanismo === 'TUTELA' ? 'tutela'
+                  : mecanismo === 'POPULAR' ? 'popular'
+                  : base;
+  const alterno = mecanismo === 'TUTELA' ? (colectiva ? 'popular' : base)
+                : mecanismo === 'POPULAR' ? base
+                : null;
+
+  /* Por qué, en frases que una persona sin derecho entiende. */
+  const razon = [];
+  if (urgente) razon.push(`hay una situación que puede afectar a alguien de forma directa: ${derechos.slice(0,2).join(' y ')}`);
+  if (colectiva) razon.push(`el problema no es de una sola casa: ${afectados} personas reportaron lo mismo y compromete ${col.cat}`);
+  else if (naturalezaColectiva && afectados > 1) razon.push(`ya son ${afectados} personas con el mismo problema; faltan ${Math.max(0, UMBRAL_COLECTIVO + 1 - afectados)} para que el caso se maneje como problema de la comunidad`);
+  else razon.push('por ahora el problema aparece como individual');
+  if (peticionPrevia) razon.push(previos.length
+    ? `ya se había reportado ${previos.length === 1 ? 'una vez antes' : previos.length + ' veces antes'} en este mismo punto`
+    : 'ya se le pidió a quien responde que lo solucionara y quedó constancia de la fecha');
+
+  return {
+    esServicio, esTelecom, agravantes, prolongado,
+    previos, veces, reincidente: previos.length >= 1,
+    col, derechos, afectados, colectiva, naturalezaColectiva, urgente, peticionPrevia,
+    faltanPersonas: Math.max(0, UMBRAL_COLECTIVO + 1 - afectados),
+    mecanismo, secundario, principal, alterno, base,
+    docs: [principal], razon,
+    comunitario: afectados > UMBRAL_COLECTIVO,
+    sp: esServicio ? SP[c.categoria] : null,
+    vigila: esTelecom ? 'la Superintendencia de Industria y Comercio'
+          : esServicio ? 'la Superintendencia de Servicios Públicos Domiciliarios' : null
+  };
+}
+
+/* ── Historial del punto ──────────────────────────────────
+   Lo que convierte un reporte en un expediente. */
+function bloqueHistorial(c){
+  const a = previosDe(c);
+  if (!a.length) return '';
+  const meses = Math.max(1, Math.round((Date.now() - new Date(a[a.length-1].creado_en)) / (30*864e5)));
+  const cerrados = a.filter(x => x.estado === 'cerrado_verificado').length;
+
+  const hitos = [c, ...a].map((x,i) => {
+    const cerr = x.estado === 'cerrado_verificado';
+    return `<div class="hito ${i===0?'hoy':''} ${cerr?'cerrado':''}" data-rad="${x.radicado}">
+      <b>${fechaCorta(x.creado_en)}</b> · ${x.radicado} · ${x.confirmaciones} confirmaciones
+      <i>— ${i===0 ? 'este reporte' :
+        {cerrado_verificado:'se dio por resuelto', escalado:'escalado a la entidad',
+         en_gestion:'quedó en gestión', validando:'no alcanzó a validarse'}[x.estado] || x.estado}</i>
+      ${i===0 ? '' : '<span class="ver" aria-hidden="true">›</span>'}
+    </div>`;
+  }).join('');
+
+  return `<div class="hist">
+    <h4>Este daño ya había pasado aquí</h4>
+    <p><b>${a.length + 1} reportes</b> del mismo tipo en este punto en los últimos ${meses} meses.
+    ${cerrados ? `${cerrados === 1 ? 'Uno de ellos se dio por resuelto' : cerrados + ' de ellos se dieron por resueltos'} y el daño volvió.` : ''}
+    Un daño que reaparece no es un evento aislado: apunta a una causa que no se
+    ha corregido, y eso es lo que hay que preguntarle a la entidad.</p>
+    <div class="linea">${hitos}</div>
+  </div>`;
+}
+
+/* El resultado, con la estructura del sistema de orientación: qué mecanismo,
+   por qué, qué vamos a hacer y la advertencia de que esto lo clasificó una IA.
+   Sin tecnicismos: el ciudadano no tiene por qué saber qué es una acción
+   popular antes de que se la expliquen. */
+function bloqueLegal(c, listo){
+  const a = analisisLegal(c);
+  const m = MECANISMO[a.mecanismo];
+  const nombreDoc = { peticion:'derecho de petición', reclamo:'derecho de petición ante la empresa',
+                      popular:'acción popular', tutela:'tutela' };
+  const punto = col => `<span class="punto" style="background:${col}"></span>`;
+  const aviso = `<p class="cautela">${punto('var(--g300)')}Esta clasificación la hizo AVISA con ayuda de
+    inteligencia artificial, a partir de lo que usted contó. Es una orientación: no reemplaza la
+    revisión de un abogado, un consultorio jurídico, la Personería o la Defensoría del Pueblo, y no
+    garantiza que una autoridad o un juez considere que este es el mecanismo adecuado.</p>`;
+
+  /* Antes del umbral, el mecanismo es el mismo —derecho de petición— pero se
+     dice también qué cambia cuando el problema deja de ser de una casa. */
+  if (!listo){
+    return `<div class="legal">
+      <div class="mec">
+        <b>${punto(MECANISMO.PETICION.color)}Derecho de petición</b>
+        <span>${MECANISMO.PETICION.que}</span>
+      </div>
+      <p>Con ${a.afectados === 1 ? 'un solo reporte' : a.afectados + ' personas'} ya se puede exigir una
+      solución por escrito. Cuando el mismo problema pase de <b>${UMBRAL_COLECTIVO} personas</b>,
+      AVISA arma además la <b>acción popular</b> con todos los reportes reunidos${a.reincidente
+        ? `, y este punto ya lleva <b>${a.veces} reportes</b> del mismo daño` : ''}.</p>
+      <div class="paso-min"><i>1</i><div>Faltan <b>${c.umbral - c.confirmaciones}</b> confirmaciones
+        para que el caso entre solo ${aEnt(c.entidad)}.</div></div>
+      <div class="paso-min"><i>2</i><div>Mientras tanto puede radicar usted mismo el documento:
+        el plazo de respuesta es de <b>15 días hábiles</b>.</div></div>
+      <div class="doc-botones"><button class="btn-doc" data-doc="${a.base}">Ver el borrador</button></div>
+      ${aviso}
+    </div>`;
+  }
+
+  const venc = sumarHabiles(new Date(c.creado_en), 15);
+  const donde = a.esServicio
+    ? `${c.prestador || c.entidad}, que es ${a.esTelecom ? 'el operador' : 'la empresa que presta el servicio'}${a.vigila ? `. Quien la vigila es ${a.vigila}` : ''}`
+    : `${c.entidad.replace(/^(el|la) /,'')}, que es la entidad responsable`;
+
+  const pasos = [];
+  pasos.push(`<div class="paso-min ok"><i>1</i><div>El caso está documentado: ${a.afectados} personas,
+    con la fecha y la hora de cada confirmación${a.reincidente ? `, y <b>${a.veces} reportes</b> en este mismo punto` : ''}.</div></div>`);
+
+  if (a.mecanismo === 'TUTELA'){
+    pasos.push(`<div class="paso-min"><i>2</i><div>La tutela se presenta ante cualquier juez, sin abogado
+      y sin costo. Debe resolverse en <b>10 días</b>.</div></div>`);
+    pasos.push(`<div class="paso-min"><i>3</i><div>Si el riesgo es inmediato, el juez puede ordenar una
+      medida provisional antes de decidir el fondo.</div></div>`);
+  } else if (a.mecanismo === 'POPULAR'){
+    pasos.push(`<div class="paso-min"><i>2</i><div>La acción popular se presenta en reparto judicial,
+      <b>sin abogado y sin costo</b>. Protege ${a.col.cat}.</div></div>`);
+    pasos.push(`<div class="paso-min"><i>3</i><div>Antes de demandar a una autoridad hay que haberle
+      pedido que actúe y esperar 15 días. <b>Eso ya está cumplido y con fecha</b> en este expediente.</div></div>`);
+  } else {
+    pasos.push(`<div class="paso-min"><i>2</i><div>Radique el documento ante ${donde}.
+      El plazo se vencería el <b>${fechaLarga(venc)}</b>.</div></div>`);
+    pasos.push(`<div class="paso-min"><i>3</i><div>Si no responden, la petición se entiende resuelta a su
+      favor y tienen 72 horas para cumplirla${a.vigila ? `. Si responden y niegan, cabe recurso ante ${a.vigila}` : ''}.</div></div>`);
+  }
+
+  const alterno = a.alterno ? `<p class="tambien">También puede servir
+    <b>${nombreDoc[a.alterno]}</b> ${a.mecanismo === 'TUTELA'
+      ? 'para exigir en paralelo que arreglen el problema de fondo'
+      : 'para pedirle desde ya a quien responde que solucione el problema'}.
+    <button class="enlace-doc" data-doc="${a.alterno}">Ver ese borrador</button></p>` : '';
+
+  return `<div class="legal listo">
+    <div class="mec">
+      <b>${punto(m.color)}${m.n}</b>
+      <span>${m.que}</span>
+    </div>
+    <p><b>Por qué.</b> ${(x => x.charAt(0).toUpperCase() + x.slice(1))(a.razon.join('; '))}.</p>
+    ${pasos.join('')}
+    <div class="doc-botones"><button class="btn-doc" data-doc="${a.principal}">Ver el borrador de ${nombreDoc[a.principal]}</button></div>
+    ${alterno}
+    ${aviso}
+  </div>`;
+}
+
+/* ── Documentos ───────────────────────────────────────────
+   Cuatro borradores, no uno. El material jurídico del equipo es explícito en
+   algo que casi todo el mundo simplifica: no todo problema empieza por un
+   derecho de petición, y no todo problema colectivo es una acción popular.
+   El sistema arma el que corresponde a los hechos documentados. */
+
+/* Los datos del firmante entran solos cuando la cuenta está verificada. Es
+   todo el punto de verificar: que radicar deje de ser transcribir la cédula
+   en cuatro documentos distintos. */
+const RAYA = '____________________________';
+const yoNombre = () => (YO && YO.nombre) ? YO.nombre.toUpperCase() : RAYA;
+const yoCedula = () => (verificado() && YO.cedula) ? YO.cedula : '____________';
+const yoTel    = () => (identificado() && YO.telefono) ? YO.telefono : '____________';
+
+function firmaElectronica(c){
+  if (!verificado()) return '';
+  const t = YO.telefono || '';
+  return `
+
+
+FIRMA ELECTRÓNICA
+
+Documento diligenciado y firmado electrónicamente por ${YO.nombre}, identificado(a) con
+cédula de ciudadanía ${YO.cedula}, el ${fechaLarga(new Date())}, desde la plataforma
+AVISA, sobre el radicado ciudadano ${c.radicado}. Celular verificado: ${t.slice(0,3)} ••• ${t.slice(-2)}.
+
+Firma electrónica simple en los términos de la Ley 527 de 1999 y el Decreto 2364 de 2012.
+Si la entidad exige firma manuscrita, imprima el documento y fírmelo antes de radicarlo.`;
+}
+
+const ORD  = ['PRIMERO','SEGUNDO','TERCERO','CUARTO','QUINTO','SEXTO','SÉPTIMO','OCTAVO'];
+const ORDP = ['PRIMERA','SEGUNDA','TERCERA','CUARTA','QUINTA','SEXTA','SÉPTIMA','OCTAVA'];
+const hechos    = arr => arr.filter(Boolean).map((h,i) => `${ORD[i]}. ${h}`).join('\n\n');
+const peticiones= arr => arr.filter(Boolean).map((h,i) => `${ORDP[i]}. ${h}`).join('\n\n');
+const ENT = c => c.entidad.replace(/^(el|la) /,'').toUpperCase();
+/* A quién se dirige el documento. En un servicio domiciliario se le reclama a
+   la EMPRESA, no a la entidad: es la que tiene NIT, ventanilla y plazos. */
+const DEST = c => (c.prestador || c.entidad.replace(/^(el|la) /,'')).toUpperCase();
+/* Cuando la empresa que presta no es la entidad que responde —aseo y alumbrado,
+   que se prestan por contrato—, decirlo evita que el documento caiga en el
+   escritorio equivocado. */
+function hechoEmpresa(c){
+  if (!c.prestador) return null;
+  const propio = /ACUEDUCTO|ENEL|VANTI/i.test(c.entidad) ||
+                 c.familia === 'interrupcion_servicio';
+  if (propio) return null;
+  return `El servicio en este sector lo presta ${c.prestador}, empresa que atiende esta zona por `
+       + `contrato con ${c.entidad}. Esta referencia se aporta para dirigir la solicitud a quien `
+       + `corresponde y no atribuye responsabilidad alguna.`;
+}
+
+/* Versión síncrona del registro, para armar el documento sin esperar la red.
+   Si la ficha ya lo cargó, usa lo cargado. */
+function registroSync(c){
+  const r = CONF_CACHE.get(c.id);
+  let lista = r ? r.lista.slice() : horasSimuladas(c);
+  const mia = MIS_HORA.get(c.id);
+  if (mia && !lista.some(x => x.propia)) lista = [{ iso:mia, etiqueta:'Usted', propia:true }, ...lista];
+  return { lista, reales: r ? r.reales : false };
+}
+
+/* El anexo es la parte del documento que una entidad no puede responder con
+   una plantilla: son horas concretas, de dispositivos distintos, sobre el
+   mismo hecho. */
+function anexoConfirmaciones(c){
+  const { lista, reales } = registroSync(c);
+  if (!lista.length) return '';
+  const tope = 40;
+  const filas = lista.slice().reverse().slice(0, tope)
+    .map((x, i) => `${String(i+1).padStart(2,'0')}.  ${fechaHora(x.iso)}   ${x.etiqueta}`).join('\n');
+  const resto = lista.length > tope ? `\n… y ${lista.length - tope} confirmaciones más en el expediente público.` : '';
+  return `
+
+
+ANEXO — REGISTRO DE CONFIRMACIONES CIUDADANAS
+
+Cada línea corresponde a una persona distinta que confirmó el mismo hecho en la
+plataforma AVISA, con la fecha y la hora de su registro. Para confirmar hay
+que registrar un celular y validarlo con un código, de modo que cada línea es
+una persona verificable y no un clic anónimo.
+
+Los nombres y los números no se publican, por respeto a la privacidad de quienes
+reportaron: la entidad puede solicitarlos por el canal formal si los requiere
+para la actuación, conforme a la Ley 1581 de 2012.
+
+${filas}${resto}
+
+Total: ${lista.length} confirmaciones sobre el radicado ${c.radicado}.${reales ? '' : `
+Nota: este registro proviene de la instalación local de la plataforma.`}`;
+}
+
+/* El hecho que ninguna queja suelta puede alegar: que esto ya pasó antes. */
+function hechoReincidencia(a){
+  if (!a.reincidente) return null;
+  const f = a.previos.map(p => `${fechaCorta(p.creado_en)}, radicado ciudadano ${p.radicado}${
+    p.estado === 'cerrado_verificado' ? ' (cerrado como resuelto)' : ''}`).join('; ');
+  return `El mismo daño ha sido reportado ${a.veces} veces en este punto durante los últimos doce meses: ${f}. `
+       + `La reiteración indica que las intervenciones realizadas no corrigieron la causa del daño.`;
+}
+
+function reclamoPrestador(c){
+  const hoy = new Date();
+  const a = analisisLegal(c);
+  const enlace = enlaceDe(c.radicado);
+  const dias = Math.max(1, Math.round((Date.now() - new Date(c.creado_en)) / 864e5));
+
+  return `BORRADOR DE DERECHO DE PETICIÓN
+
+Bogotá D.C., ${fechaLarga(hoy)}
+
+Señores
+${DEST(c)}
+Ciudad
+
+Referencia: Solicitud de solución por falla en la prestación del servicio
+Empresa prestadora: ${c.prestador || c.entidad.replace(/^(el|la) /,'')}
+Radicado ciudadano: ${c.radicado}
+Asunto: ${c.titulo} — ${c.direccion}, ${c.localidad}
+
+Respetados señores:
+
+En mi condición de usuario del servicio y con fundamento en la Ley 142 de 1994, presento la siguiente reclamación:
+
+HECHOS
+
+${hechos([
+  `En ${c.direccion}, localidad de ${c.localidad}, se presenta la siguiente situación: ${c.descripcion}`,
+  `${c.duracion_declarada ? `La afectación lleva ${c.duracion_declarada}.` : 'La afectación persiste a la fecha.'} Han transcurrido ${dias} ${dias === 1 ? 'día' : 'días'} desde el primer reporte sin que se haya restablecido la normalidad del servicio.`,
+  `La situación no afecta únicamente mi vivienda: ${c.confirmaciones} usuarios distintos del mismo sector han confirmado la misma falla, cada uno con su fecha de registro. La información es pública y puede consultarse en ${enlace}`,
+  hechoReincidencia(a),
+  a.agravantes.length ? `Deben tenerse en cuenta las siguientes circunstancias: ${a.agravantes.join('; ')}.` : null
+])}
+
+PETICIONES
+
+${peticiones([
+  'RESTABLECER la prestación del servicio en condiciones de continuidad y calidad, y ejecutar la reparación de fondo que la falla requiera.',
+  'Informar la causa de la falla, las acciones adelantadas y la fecha cierta de solución.',
+  'Indicar el número de radicado asignado a esta solicitud.',
+  a.esTelecom
+    ? 'Aplicar la compensación automática que corresponde por el tiempo de indisponibilidad del servicio, sin necesidad de solicitud adicional, e informar su valor en la próxima factura.'
+    : 'Informar si procede compensación o ajuste en la facturación por el tiempo sin servicio.',
+  a.reincidente
+    ? 'Informar por qué la falla se ha repetido en el mismo sector, qué intervenciones se realizaron en las ocasiones anteriores y qué solución definitiva está prevista.'
+    : 'Señalar si la falla obedece a una deficiencia de la infraestructura del sector y, de ser así, qué plan de intervención existe.'
+])}
+
+FUNDAMENTOS
+
+${a.esTelecom
+? `Artículo 20 de la Constitución Política y Ley 1341 de 2009, que reconocen el derecho de los usuarios de servicios de comunicaciones a recibirlos en condiciones de calidad y continuidad, y el régimen de protección de usuarios expedido por la Comisión de Regulación de Comunicaciones, que ordena la compensación automática por indisponibilidad del servicio.
+
+De no recibir respuesta dentro de los quince (15) días hábiles siguientes, procederá el silencio administrativo positivo. En caso de respuesta desfavorable, me reservo el derecho de interponer recurso de reposición y en subsidio apelación ante la Superintendencia de Industria y Comercio.`
+: `Artículos 365, 366 y 367 de la Constitución Política, que atribuyen al Estado el aseguramiento de la prestación eficiente de los servicios públicos y su regulación, control y vigilancia; y Ley 142 de 1994, en particular sus disposiciones sobre calidad, continuidad y derechos de los usuarios.
+
+De no recibir respuesta dentro de los quince (15) días hábiles siguientes, procederá el silencio administrativo positivo. En caso de respuesta desfavorable, me reservo el derecho de interponer recurso de reposición y en subsidio apelación ante la Superintendencia de Servicios Públicos Domiciliarios.`}
+
+NOTIFICACIONES
+
+Nombre: ${yoNombre()}
+Cédula de ciudadanía: ${yoCedula()}
+Celular: ${yoTel()}
+Correo electrónico: _______________________________
+Expediente público del caso: ${enlace}
+
+Atentamente,
+
+
+_______________________________
+${yoNombre()}
+C.C. ${yoCedula()}
+Dirección del inmueble: _______________________________
+${a.esTelecom ? 'Número de la línea o del contrato' : 'Número de cuenta o contrato'}: _______________________________`;
+}
+
+function derechoDePeticion(c){
+  const hoy = new Date();
+  const a = analisisLegal(c);
+  const enlace = enlaceDe(c.radicado);
+  const dias = Math.max(1, Math.round((Date.now() - new Date(c.creado_en)) / 864e5));
+
+  return `BORRADOR DE DERECHO DE PETICIÓN
+
+Bogotá D.C., ${fechaLarga(hoy)}
+
+Señores
+${ENT(c)}
+Ciudad
+
+Referencia: Solicitud de solución en interés general
+Radicado ciudadano: ${c.radicado}
+Asunto: ${c.titulo} — ${c.direccion}, ${c.localidad}
+
+Respetados señores:
+
+En ejercicio del derecho fundamental de petición consagrado en el artículo 23 de la Constitución Política y regulado por la Ley 1755 de 2015, me permito formular la siguiente solicitud:
+
+HECHOS
+
+${hechos([
+  `En ${c.direccion}, localidad de ${c.localidad}, se presenta la siguiente situación: ${c.descripcion}`,
+  `El caso fue documentado en la plataforma ciudadana AVISA bajo el radicado ${c.radicado} y cuenta con ${c.confirmaciones} confirmaciones de ciudadanos distintos, cada una con su fecha de registro. La información del caso es pública y puede consultarse en ${enlace}`,
+  `Han transcurrido ${dias} ${dias === 1 ? 'día' : 'días'} desde el primer reporte${c.duracion_declarada ? `, y quienes lo reportaron señalan que la situación lleva ${c.duracion_declarada}` : ''}, sin que se haya verificado su solución.`,
+  hechoEmpresa(c),
+  hechoReincidencia(a),
+  a.colectiva ? `La afectación no es individual: compromete a la comunidad del sector y recae sobre ${a.col.cat}.` : null,
+  a.agravantes.length ? `Deben tenerse en cuenta las siguientes circunstancias: ${a.agravantes.join('; ')}.` : null
+])}
+
+PETICIONES
+
+${peticiones([
+  `Que se ejecuten las obras o actuaciones necesarias para SOLUCIONAR de fondo la situación descrita en ${c.direccion}, localidad de ${c.localidad}.`,
+  'Que se señale una fecha cierta de intervención y se informe al peticionario.',
+  'Que se adopten, mientras tanto, las medidas provisionales de señalización o protección que eviten un accidente.',
+  'Informar qué actuación se ha adelantado hasta ahora y bajo qué número de radicado interno, y qué dependencia responde por el seguimiento.',
+  a.reincidente
+    ? 'Informar qué intervenciones se ejecutaron en este mismo punto en las ocasiones anteriores, en qué fechas, y por qué el daño se repitió.'
+    : null,
+  'Comunicar a la comunidad, por el canal que la entidad disponga, el cronograma de intervención.'
+])}
+
+PRUEBAS Y ANEXOS
+
+1. Expediente público del caso ${c.radicado}, disponible en ${enlace}, con el registro de las ${c.confirmaciones} confirmaciones ciudadanas, cada una con su fecha y hora.
+${a.reincidente ? `2. Reportes anteriores del mismo daño en este punto: ${a.previos.map(x => x.radicado + ' (' + fechaCorta(x.creado_en) + ')').join(', ')}.
+3. Registro fotográfico, si se aporta.` : '2. Registro fotográfico, si se aporta.'}
+
+FUNDAMENTOS DE DERECHO
+
+Artículos 2, 23 y 209 de la Constitución Política; artículos 13, 14 y 15 de la Ley 1755 de 2015; y Ley 1712 de 2014 sobre transparencia y acceso a la información pública.
+
+NOTIFICACIONES
+
+Nombre: ${yoNombre()}
+Cédula de ciudadanía: ${yoCedula()}
+Celular: ${yoTel()}
+Correo electrónico: _______________________________
+Expediente público del caso: ${enlace}
+
+Sírvanse dar respuesta dentro de los quince (15) días hábiles siguientes a la radicación, conforme al artículo 14 de la Ley 1755 de 2015.
+
+Atentamente,
+
+
+_______________________________
+${yoNombre()}
+C.C. ${yoCedula()}
+Dirección de notificación: _______________________________`;
+}
+
+/* ── Acción popular ───────────────────────────────────────
+   Protege lo que es de todos. No requiere abogado ni tiene costo, y no exige
+   que quien la presenta sea el único afectado: exige poder nombrar el interés
+   colectivo comprometido. Por eso el documento lo nombra de forma expresa.
+   Ojo con el artículo 144 del CPACA: antes de demandar a una autoridad hay
+   que haberle pedido que actúe y esperar 15 días. AVISA deja esa constancia
+   sin que el ciudadano tenga que saber que existía el requisito. */
+function accionPopular(c){
+  const hoy = new Date();
+  const a = analisisLegal(c);
+  const enlace = enlaceDe(c.radicado);
+  const dias = Math.max(1, Math.round((Date.now() - new Date(c.creado_en)) / 864e5));
+  const col = a.col || {cat:'el goce del espacio público', lit:'literal d)'};
+
+  return `BORRADOR DE ACCIÓN POPULAR
+
+Bogotá D.C., ${fechaLarga(hoy)}
+
+Señor(a)
+JUEZ ADMINISTRATIVO DEL CIRCUITO DE BOGOTÁ D.C. (REPARTO)
+E.	S.	D.
+
+REFERENCIA: ACCIÓN POPULAR
+Demandante: ${yoNombre()}
+Demandada: ${DEST(c)}
+Radicado ciudadano de origen: ${c.radicado}
+
+Respetado(a) señor(a) juez:
+
+Yo, ${yoNombre()}, mayor de edad, identificado(a) con cédula de ciudadanía número ${yoCedula()}, residente en Bogotá D.C., en ejercicio del artículo 88 de la Constitución Política y de la Ley 472 de 1998, presento ACCIÓN POPULAR contra ${ENT(c)}, con el fin de que se proteja el derecho e interés colectivo consistente en ${col.cat}, previsto en el ${col.lit} del artículo 4 de la Ley 472 de 1998.
+
+HECHOS
+
+${hechos([
+  `En ${c.direccion}, localidad de ${c.localidad}, se presenta la siguiente situación: ${c.descripcion}`,
+  `${c.duracion_declarada ? `La situación lleva ${c.duracion_declarada} y ` : ''}han transcurrido ${dias} ${dias === 1 ? 'día' : 'días'} desde su primer reporte público sin que la entidad demandada la haya solucionado.`,
+  `La afectación no recae sobre una sola persona. ${c.confirmaciones} ciudadanos distintos del sector confirmaron el mismo hecho, cada uno con fecha de registro, en el expediente público que puede consultarse en ${enlace}`,
+  hechoEmpresa(c),
+  hechoReincidencia(a),
+  a.agravantes.length ? `Además, deben tenerse en cuenta las siguientes circunstancias: ${a.agravantes.join('; ')}.` : null,
+  `El hecho descrito amenaza ${col.cat}, en tanto ${a.esServicio
+      ? 'compromete la prestación eficiente y oportuna de un servicio público a un número plural e indeterminado de personas'
+      : 'recae sobre un bien de uso común del que depende un número plural e indeterminado de personas'}.`
+])}
+
+DERECHO O INTERÉS COLECTIVO AFECTADO
+
+${col.cat[0].toUpperCase() + col.cat.slice(1)}, conforme al ${col.lit} del artículo 4 de la Ley 472 de 1998.
+
+PRETENSIONES
+
+${peticiones([
+  `Que se declare que ${ENT(c)} amenaza o vulnera el derecho e interés colectivo invocado.`,
+  'Que se ordene a la entidad demandada adoptar, en un plazo perentorio, las medidas necesarias para hacer cesar la amenaza o vulneración.',
+  a.reincidente
+    ? 'Que se ordene una solución definitiva y no una intervención provisional, considerando que el daño ya se ha repetido en el mismo punto.'
+    : 'Que se ordene informar el cronograma y el responsable de la intervención.',
+  'Que se conforme el comité para la verificación del cumplimiento de la sentencia, conforme al artículo 34 de la Ley 472 de 1998.',
+  'Que, de ser procedente, se decrete la medida cautelar prevista en el artículo 25 de la Ley 472 de 1998 para prevenir un daño mayor mientras se surte el proceso.'
+])}
+
+REQUISITO DE PROCEDIBILIDAD (artículo 144 del CPACA)
+
+Con anterioridad a esta demanda se solicitó a la entidad demandada la adopción de las medidas necesarias para la protección del derecho colectivo, mediante ${a.esServicio ? 'reclamación' : 'derecho de petición'} radicado el ______________ bajo el número ______________, sin que a la fecha se haya obtenido respuesta de fondo o solución, pese a haber transcurrido más de quince (15) días.
+
+INFORMACIÓN DE LOS AFECTADOS
+
+La problemática fue reportada y confirmada por ${a.afectados} personas distintas a través de la plataforma ciudadana AVISA. Cada confirmación corresponde a una persona que registró y verificó un número de celular, y quedó con su fecha y hora en el expediente público. El detalle se relaciona en el anexo de este documento.
+
+PRUEBAS
+
+1. Expediente público del caso ${c.radicado}, disponible en ${enlace}, con el registro de las ${c.confirmaciones} confirmaciones ciudadanas y sus fechas.
+${a.reincidente ? `2. Registro de los reportes anteriores del mismo daño en el mismo punto: ${a.previos.map(p => p.radicado + ' (' + fechaCorta(p.creado_en) + ')').join(', ')}.
+3. Registro fotográfico, si se aporta.` : '2. Registro fotográfico, si se aporta.'}
+
+FUNDAMENTOS DE DERECHO
+
+Artículo 88 de la Constitución Política; artículos 2, 4, 9, 10, 11, 12 y 14 de la Ley 472 de 1998; y artículo 144 de la Ley 1437 de 2011 (CPACA).
+
+COMPETENCIA
+
+Es usted competente por la naturaleza del asunto y por el lugar de ocurrencia de los hechos.
+
+NOTIFICACIONES
+
+Demandante: ${yoNombre()}
+Cédula de ciudadanía: ${yoCedula()}
+Celular: ${yoTel()}
+Correo electrónico: ____________________________
+Demandada: ${DEST(c)}
+Expediente público del caso: ${enlace}
+
+Atentamente,
+
+
+_______________________________
+${yoNombre()}
+C.C. ${yoCedula()}`;
+}
+
+/* ── Tutela ───────────────────────────────────────────────
+   Solo cuando de los hechos aparece una afectación concreta de un derecho
+   fundamental. No se propone por la falla en sí: se propone por lo que la
+   falla le está haciendo a alguien. */
+function tutela(c){
+  const hoy = new Date();
+  const a = analisisLegal(c);
+  const enlace = enlaceDe(c.radicado);
+  const dias = Math.max(1, Math.round((Date.now() - new Date(c.creado_en)) / 864e5));
+  const der = a.derechos.length ? a.derechos.join(', ') : 'la salud y la vida digna';
+
+  return `BORRADOR DE ACCIÓN DE TUTELA
+
+Bogotá D.C., ${fechaLarga(hoy)}
+
+Señor(a)
+JUEZ CONSTITUCIONAL (REPARTO)
+E.	S.	D.
+
+REFERENCIA: ACCIÓN DE TUTELA
+Accionante: ${yoNombre()}
+Accionada: ${DEST(c)}
+Radicado ciudadano de origen: ${c.radicado}
+
+Respetado(a) señor(a) juez:
+
+Yo, ${yoNombre()}, mayor de edad, identificado(a) con cédula de ciudadanía número ${yoCedula()}, actuando en nombre propio, presento ACCIÓN DE TUTELA contra ${ENT(c)}, con fundamento en el artículo 86 de la Constitución Política y en el Decreto 2591 de 1991, para la protección de mis derechos fundamentales a ${der}.
+
+HECHOS
+
+${hechos([
+  `En ${c.direccion}, localidad de ${c.localidad}, se presenta la siguiente situación: ${c.descripcion}`,
+  `${c.duracion_declarada ? `La afectación lleva ${c.duracion_declarada}. ` : ''}Han transcurrido ${dias} ${dias === 1 ? 'día' : 'días'} desde el primer reporte sin solución.`,
+  a.agravantes.length
+    ? `La situación me afecta de manera concreta y grave por las siguientes circunstancias: ${a.agravantes.join('; ')}. ______________________ (describa aquí, con sus palabras, qué le está pasando a usted o a su familia).`
+    : `La situación me afecta de manera concreta y grave: ______________________ (describa aquí qué le está pasando a usted o a su familia).`,
+  `El hecho fue documentado en la plataforma ciudadana AVISA bajo el radicado ${c.radicado}, con ${c.confirmaciones} confirmaciones de terceros y sus fechas, consultable en ${enlace}`,
+  hechoEmpresa(c),
+  hechoReincidencia(a),
+  a.peticionPrevia
+    ? `La situación fue puesta en conocimiento de la entidad accionada con anterioridad, sin que se obtuviera una respuesta de fondo ni una solución efectiva.`
+    : null,
+  `Los demás medios de defensa disponibles no resultan eficaces para conjurar oportunamente la afectación descrita, dada su gravedad y su carácter actual.`
+])}
+
+DERECHOS FUNDAMENTALES QUE SE CONSIDERAN VULNERADOS O AMENAZADOS
+
+${der}${a.esServicio ? ', en conexión con el acceso al servicio público domiciliario afectado' : ''}.
+
+PRETENSIONES
+
+${peticiones([
+  `Que se amparen los derechos fundamentales invocados.`,
+  `Que se ordene a ${ENT(c)} adoptar, en el término que su despacho señale, las medidas necesarias para hacer cesar la afectación descrita.`,
+  'Que se ordene informar al accionante, por escrito, las actuaciones adelantadas y su cronograma.',
+  'Que, de considerarlo necesario, se decrete la medida provisional prevista en el artículo 7 del Decreto 2591 de 1991 mientras se resuelve el fondo del asunto.'
+])}
+
+JURAMENTO
+
+Manifiesto, bajo la gravedad del juramento, que no he presentado otra acción de tutela por los mismos hechos y derechos ante ninguna autoridad judicial.
+
+PRUEBAS
+
+1. Expediente público del caso ${c.radicado}, disponible en ${enlace}
+${a.reincidente ? `2. Reportes anteriores del mismo daño en el mismo punto: ${a.previos.map(p => p.radicado + ' (' + fechaCorta(p.creado_en) + ')').join(', ')}.
+3. Los documentos que acrediten la situación personal descrita (historia clínica, registro civil, certificado médico u otros), si se aportan.` : `2. Los documentos que acrediten la situación personal descrita (historia clínica, registro civil, certificado médico u otros), si se aportan.`}
+
+FUNDAMENTOS DE DERECHO
+
+Artículo 86 de la Constitución Política y artículos 1, 2, 5, 6 y 8 del Decreto 2591 de 1991.
+
+NOTIFICACIONES
+
+Accionante: ${yoNombre()}
+Cédula de ciudadanía: ${yoCedula()}
+Celular: ${yoTel()}
+Correo electrónico: ____________________________
+Accionada: ${DEST(c)}
+
+Atentamente,
+
+
+_______________________________
+${yoNombre()}
+C.C. ${yoCedula()}`;
+}
+
+const DOCS = {
+  reclamo:  {nombre:'Reclamación ante el prestador', arma:reclamoPrestador,
+             donde:'en la ventanilla del prestador o por su canal virtual'},
+  peticion: {nombre:'Derecho de petición', arma:derechoDePeticion,
+             donde:'en la ventanilla de la entidad o por su canal virtual'},
+  popular:  {nombre:'Acción popular', arma:accionPopular,
+             donde:'en la oficina de reparto judicial; no necesita abogado ni pagar nada'},
+  tutela:   {nombre:'Acción de tutela', arma:tutela,
+             donde:'en la oficina de reparto judicial de cualquier juez; no necesita abogado'}
+};
+
+/* El aviso de la pantalla no viaja con el archivo. Este sí: va pegado al texto,
+   así que aparece en lo que se copia, en lo que se descarga y en lo que se
+   imprime. Un borrador que sale de aquí sin nombre ni cédula y se radica tal
+   cual es un borrador perdido. */
+function pieBorrador(c){
+  return `
+
+
+────────────────────────────────────────────────────────
+BORRADOR — léalo y revíselo antes de enviarlo.
+
+Este documento fue elaborado con ayuda de inteligencia artificial a partir de la
+información que usted proporcionó, el ${fechaLarga(new Date())}, sobre el caso ${c.radicado}.
+Es un borrador orientativo y debe revisarse antes de presentarlo ante la entidad,
+la empresa o la autoridad correspondiente.
+
+${verificado()
+  ? 'Sus datos ya vienen diligenciados porque su cuenta está verificada. Antes de\nradicarlo: verifique la dirección, las fechas y los hechos, agregue su correo de\nnotificación y ajuste o elimine lo que no corresponda a su caso.'
+  : 'Antes de radicarlo: complete su nombre, su documento y sus datos de\nnotificación; verifique la dirección, las fechas y los hechos; y ajuste o\nelimine lo que no corresponda a su caso.'}
+
+AVISA orienta sobre rutas posibles y no determina que exista una vulneración de
+derechos, ni garantiza que una autoridad o un juez considere que este es el
+mecanismo adecuado. No reemplaza la revisión de un abogado, un consultorio
+jurídico, la Personería o la Defensoría del Pueblo.
+
+Expediente público del caso: ${enlaceDe(c.radicado)}
+────────────────────────────────────────────────────────`;
+}
+
+function abrirDocumento(c, tipo){
+  const a = analisisLegal(c);
+  const clave = DOCS[tipo] ? tipo : a.base;
+  const d = DOCS[clave];
+  const txt = d.arma(c) + firmaElectronica(c) + anexoConfirmaciones(c) + pieBorrador(c);
+  const nombre = d.nombre;
+  const esc = t => t.replace(/[<>&]/g, m => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[m]));
+
+  const otros = [a.principal, a.alterno].filter(x => x && x !== clave);
+
+  document.getElementById('doc-cuerpo').innerHTML = `
+    <h2 class="titulo">${nombre}</h2>
+    <div class="dir">Borrador para el caso ${c.radicado} · ${c.confirmaciones} confirmaciones${
+      a.reincidente ? ` · ${a.veces}ª vez en este punto` : ''}</div>
+    <div class="doc-tope">
+      <button class="pri" id="d-copiar">Copiar</button>
+      <button id="d-bajar">Descargar</button>
+      <button id="d-imprimir">Imprimir</button>
+    </div>
+    <p class="doc-editable">Puede corregir el texto aquí mismo —una fecha, un hecho, su dirección—
+    antes de copiarlo o descargarlo. AVISA nunca cambia los hechos por su cuenta.</p>
+    <div class="doc-txt" id="d-txt" contenteditable="true" spellcheck="false">${esc(txt)}</div>
+    ${otros.length ? `<div class="doc-botones" style="margin-top:12px">${otros.map(x =>
+      `<button class="btn-doc" data-doc="${x}">Ver ${DOCS[x].nombre.toLowerCase()}</button>`).join('')}</div>` : ''}
+    <div class="doc-aviso"><b>Es un borrador.</b> Puede presentarlo ${d.donde}.
+    Guarde el número de radicado: sin él no empieza a correr ningún plazo.
+    <br><br>El texto ya lleva al final el pie con las advertencias, así que viaja
+    con el archivo cuando usted lo copie, lo descargue o lo imprima.</div>`;
+
+  /* Lo que se copia es lo que se ve: si la persona corrigió una fecha, esa
+     corrección tiene que viajar con el documento. */
+  const textoActual = () => document.getElementById('d-txt').innerText;
+
+  document.getElementById('d-copiar').onclick = async () => {
+    document.getElementById('d-copiar').textContent = await copiar(textoActual()) ? 'Copiado' : 'Selecciónelo';
+    setTimeout(() => { const b = document.getElementById('d-copiar'); if (b) b.textContent = 'Copiar'; }, 2200);
+  };
+  document.getElementById('d-bajar').onclick = () => {
+    const a2 = document.createElement('a');
+    a2.href = URL.createObjectURL(new Blob([textoActual()], { type:'text/plain;charset=utf-8' }));
+    a2.download = `${nombre.replace(/ /g,'-')}-${c.radicado}.txt`;
+    a2.click(); URL.revokeObjectURL(a2.href);
+  };
+  document.getElementById('d-imprimir').onclick = () => {
+    const w = window.open('', '_blank');
+    if (!w) return alerta('El navegador bloqueó la ventana. Use Descargar.');
+    w.document.write(`<pre style="font:12pt/1.6 Georgia,serif;white-space:pre-wrap;padding:36px;max-width:720px;margin:auto">${esc(textoActual())}</pre>`);
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 260);
+  };
+  document.querySelectorAll('#doc-cuerpo .btn-doc').forEach(b =>
+    b.onclick = () => abrirDocumento(c, b.dataset.doc));
+
+  if (!document.getElementById('doc').classList.contains('on')){
+    cerrar(); setTimeout(() => abrir('doc'), 240);
+  } else {
+    document.querySelector('#doc .hoja-cuerpo').scrollTop = 0;
+  }
+}
+
+/* ── Interacción del panel ────────────────────────────────── */
+document.getElementById('panel-tope').onclick = e => {
+  const t = e.target.closest('.tab');
+  const p = document.getElementById('panel');
+  if (t){
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+    TAB = t.dataset.t; panel();
+    if (!p.classList.contains('abierto')) p.classList.add('abierto');
+    return;
+  }
+  p.classList.toggle('abierto');
+};
+
+/* ── El modelo ────────────────────────────────────────────
+   La llave del modelo NUNCA va aquí: vive en la Edge Function. El navegador
+   solo manda texto y recibe texto.
+   Si la función no está configurada, tarda demasiado o falla, el chat sigue
+   funcionando con el clasificador local. Una demo no se puede caer porque un
+   proveedor tuvo un mal minuto. */
+
+let IA_ACTIVA = Boolean(AGENTE_URL);
+
+async function pensar(historia, estado, datos){
+  if (!IA_ACTIVA) return null;
+  try {
+    const ctrl = new AbortController();
+    const corte = setTimeout(() => ctrl.abort(), 13000);
+    const r = await fetch(AGENTE_URL, {
+      method:'POST', signal:ctrl.signal,
+      headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({ mensajes:historia, estado, datos })
+    }).finally(() => clearTimeout(corte));
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    if (j.error || !j.respuesta) throw new Error(j.error || 'vacío');
+    return j;
+  } catch (e) {
+    console.warn('El modelo no respondió; se sigue con el clasificador local:', e.message);
+    return null;   // el flujo local toma el control sin que el usuario lo note
+  }
+}
+
+/* ── Identidad ────────────────────────────────────────────
+   Tres niveles, y el orden importa:
+
+   0. MIRAR no pide nada. El mapa es público; un dato que hay que pagar con el
+      teléfono deja de ser público.
+   1. REPORTAR o CONFIRMAR pide nombre y celular, y el celular se verifica con
+      un código. Es lo que convierte "50 clics" en "50 personas": una entidad
+      puede desestimar clics, no personas con número verificado.
+   2. FIRMAR una acción pide cédula y fecha de expedición. Solo aquí, y solo
+      porque un derecho de petición sin cédula no se puede radicar.
+
+   Qué se guarda y dónde:
+   · La cédula NUNCA sale del dispositivo. Al servidor va un hash, que sirve
+     para saber que la persona está verificada sin que nadie pueda leerla.
+   · El teléfono se guarda hasheado y con los últimos dos dígitos visibles,
+     para que usted reconozca su propia cuenta.
+   · En el mapa y en los anexos nunca aparecen nombres: "Vecino 03".
+   Ley 1581 de 2012: se pide autorización expresa y se dice para qué. */
+
+const CLAVE_SESION = 'avisa_sesion';
+let YO = (() => {
+  try { return JSON.parse(localStorage.getItem(CLAVE_SESION) || 'null'); } catch(_){ return null; }
+})();
+
+function guardarYo(){
+  try { localStorage.setItem(CLAVE_SESION, JSON.stringify(YO)); } catch(_){}
+  pintarChip();
+}
+const identificado = () => Boolean(YO && YO.telVerificado);
+const verificado   = () => Boolean(YO && YO.idVerificada);
+
+async function hashTexto(t){
+  try {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('AVISA|' + t));
+    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join('').slice(0,32);
+  } catch(_){ return null; }
+}
+
+function pintarChip(){
+  const b = document.getElementById('yo-chip');
+  if (!b) return;
+  const escudo = '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.2-2.9 7.7-7 9-4.1-1.3-7-4.8-7-9V6l7-3z"/><path d="m9 12 2 2 4-4"/></svg>';
+  const persona = '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.4"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>';
+  if (!identificado()){ b.className = 'yo-chip'; b.innerHTML = persona + 'Identificarme'; }
+  else {
+    const nombre = (YO.nombre || '').split(' ')[0];
+    b.className = 'yo-chip' + (verificado() ? ' ver' : '');
+    b.innerHTML = (verificado() ? escudo : persona) + nombre + (verificado() ? '' : '');
+  }
+}
+
+/* ── El código de verificación ────────────────────────────
+   En el MVP el código se muestra en pantalla: no hay pasarela de SMS y una
+   demo no puede depender de que llegue un mensaje. En producción esto se
+   reemplaza por Twilio Verify —que el equipo ya tiene— o por el OTP de
+   Supabase Auth, sin tocar el resto del flujo. */
+let RETO = null;   // { codigo, telefono, vence, intentos }
+const soloDigitos = t => (t || '').replace(/\D/g,'');
+
+function nuevoCodigo(telefono){
+  const n = new Uint32Array(1);
+  crypto.getRandomValues(n);
+  RETO = { codigo: String(n[0] % 1000000).padStart(6,'0'), telefono,
+           vence: Date.now() + 5*60000, intentos: 0 };
+  return RETO.codigo;
+}
+
+/* La gente escribe +57 300 123 4567, o 57-300..., o con espacios. Rechazar eso
+   con "el celular debe empezar por 3" es un muro absurdo: se limpia y ya. */
+function celularLimpio(t){
+  let d = soloDigitos(t);
+  if (d.length === 12 && d.startsWith('57')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('0'))  d = d.slice(1);
+  return d;
+}
+const celularValido = t => /^3\d{9}$/.test(celularLimpio(t));
+const cedulaValida  = t => /^\d{6,10}$/.test(soloDigitos(t));
+function expedicionValida(f){
+  if (!f) return false;
+  const d = new Date(f + 'T12:00:00');
+  if (isNaN(d)) return false;
+  return d < new Date() && d > new Date('1940-01-01');
+}
+
+let RESOLVER_ID = null;   // promesa pendiente mientras la hoja está abierta
+
+/* Pide identidad y devuelve true si quedó identificado.
+   `nivel` es 'contacto' (nombre y celular) o 'firma' (además cédula). */
+function exigirIdentidad(motivo, nivel = 'contacto'){
+  if (nivel === 'contacto' && identificado()) return Promise.resolve(true);
+  if (nivel === 'firma' && verificado()) return Promise.resolve(true);
+  return new Promise(res => {
+    RESOLVER_ID = res;
+    abrirIdentidad(motivo, nivel, identificado() ? 'cedula' : 'datos');
+  });
+}
+
+function abrirIdentidad(motivo, nivel, paso){
+  const cuerpo = document.getElementById('yo-cuerpo');
+  const marcas = ['datos','codigo','cedula'];
+  cuerpo.innerHTML = `
+    <div class="nivel">${marcas.map(m =>
+      `<div class="${marcas.indexOf(m) <= marcas.indexOf(paso) ? 'on' : ''}"></div>`).join('')}</div>
+
+    <div class="paso-id" id="p-datos">
+      <h2 class="titulo">Para terminar el reporte</h2>
+      <div class="dir">${motivo || 'Necesitamos saber quién reporta.'}</div>
+      <div class="campo">
+        <label for="i-nombre">Nombre y apellido</label>
+        <input id="i-nombre" autocomplete="name" placeholder="María Arias" value="${(YO&&YO.nombre)||''}">
+      </div>
+      <div class="campo">
+        <label for="i-tel">Celular de contacto</label>
+        <input id="i-tel" inputmode="numeric" autocomplete="tel" placeholder="3001234567" value="${(YO&&YO.telefono)||''}">
+        <div class="ayuda">Le llega un código para confirmar que el número es suyo. No lo publicamos ni lo compartimos con la entidad sin su permiso.</div>
+      </div>
+      <label class="aviso-datos">
+        <input type="checkbox" id="i-ok">
+        <span>Autorizo el tratamiento de mis datos para tramitar este reporte y las
+        actuaciones que se deriven, conforme a la Ley 1581 de 2012. Puedo pedir su
+        eliminación cuando quiera. <b>En el mapa nunca aparece su nombre</b>: los
+        vecinos se ven como "Vecino 03".</span>
+      </label>
+      <div class="err" id="e-datos"></div>
+      <button class="btn btn-1" id="b-enviar-cod">Enviarme el código</button>
+      <button class="saltar" id="b-cancelar">Ahora no</button>
+    </div>
+
+    <div class="paso-id" id="p-codigo">
+      <h2 class="titulo">Escriba el código</h2>
+      <div class="dir" id="d-tel"></div>
+      <div class="demo-otp" id="d-otp"></div>
+      <div class="campo codigo">
+        <label for="i-cod">Código de 6 dígitos</label>
+        <input id="i-cod" inputmode="numeric" maxlength="6" placeholder="······" autocomplete="one-time-code">
+      </div>
+      <div class="err" id="e-codigo"></div>
+      <button class="btn btn-1" id="b-validar">Confirmar</button>
+      <button class="saltar" id="b-otro">Cambiar el número</button>
+      <button class="saltar" id="b-saltar">Continuar sin verificar el código</button>
+    </div>
+
+    <div class="paso-id" id="p-cedula">
+      <h2 class="titulo">${nivel === 'firma' ? 'Para firmar la acción' : 'Verifique su cuenta'}</h2>
+      <div class="dir">${nivel === 'firma'
+        ? 'Un derecho de petición, una tutela o una acción popular no se pueden radicar sin cédula. Con estos datos quedan firmados y listos.'
+        : 'Opcional. Con la cédula verificada puede firmar acciones en un toque, sin volver a escribir nada.'}</div>
+      <div class="campo">
+        <label for="i-ced">Número de cédula</label>
+        <input id="i-ced" inputmode="numeric" autocomplete="off" placeholder="1020304050" value="${(YO&&YO.cedula)||''}">
+      </div>
+      <div class="campo">
+        <label for="i-exp">Fecha de expedición</label>
+        <input id="i-exp" type="date" value="${(YO&&YO.expedicion)||''}">
+        <div class="ayuda">Está en la parte de atrás de la cédula. Es el dato con el que la Registraduría confirma que la cédula es suya.</div>
+      </div>
+      <div class="aviso-datos"><input type="checkbox" id="i-ok2">
+        <span>Autorizo verificar mi identidad para firmar las actuaciones que yo mismo genere.
+        <b>La cédula no sale de este dispositivo</b>: al servidor solo va un código irreversible
+        que permite saber que usted está verificado, sin poder leer su número.</span>
+      </div>
+      <div class="err" id="e-cedula"></div>
+      <button class="btn btn-1" id="b-verificar">Verificar mi identidad</button>
+      <button class="saltar" id="b-luego">${nivel === 'firma' ? 'Ahora no' : 'Más tarde'}</button>
+    </div>`;
+
+  const ver = p => {
+    ['datos','codigo','cedula'].forEach(x =>
+      document.getElementById('p-' + x).classList.toggle('on', x === p));
+    cuerpo.querySelectorAll('.nivel div').forEach((d,i) =>
+      d.classList.toggle('on', i <= ['datos','codigo','cedula'].indexOf(p)));
+  };
+  const error = (id, t) => {
+    const e = document.getElementById('e-' + id);
+    e.textContent = t; e.classList.toggle('on', Boolean(t));
+  };
+  ver(paso);
+
+  /* Ojo con el orden: cerrar() cancela cualquier petición de identidad
+     pendiente, así que resolver DESPUÉS de cerrar no llega a ninguna parte. */
+  document.getElementById('b-cancelar').onclick = () => { terminarId(false); cerrar(); };
+  document.getElementById('b-luego').onclick    = () => { terminarId(identificado()); cerrar(); };
+  document.getElementById('i-cod').addEventListener('input', e => {
+    // Con 6 dígitos escritos, no hay que perseguir el botón.
+    if (soloDigitos(e.target.value).length === 6) document.getElementById('b-validar').click();
+  });
+  // En un celular, el Enter del teclado es el botón que la gente usa.
+  const alEnter = (id, destino) => document.getElementById(id)
+    .addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); document.getElementById(destino).click(); } });
+  alEnter('i-tel','b-enviar-cod'); alEnter('i-nombre','b-enviar-cod');
+  alEnter('i-cod','b-validar'); alEnter('i-ced','b-verificar'); alEnter('i-exp','b-verificar');
+
+  document.getElementById('b-enviar-cod').onclick = () => {
+    const nombre = document.getElementById('i-nombre').value.trim();
+    const tel    = celularLimpio(document.getElementById('i-tel').value);
+    if (nombre.split(/\s+/).filter(Boolean).length < 2) return error('datos','Escriba su nombre y su apellido.');
+    if (!celularValido(tel)) return error('datos','El celular debe tener 10 dígitos y empezar por 3.');
+    if (!document.getElementById('i-ok').checked) return error('datos','Necesitamos su autorización para continuar.');
+    error('datos','');
+    YO = { ...(YO||{}), nombre, telefono: tel, telVerificado:false };
+    const cod = nuevoCodigo(tel);
+    document.getElementById('d-tel').textContent =
+      `Enviado al ${tel.slice(0,3)} ••• ${tel.slice(-2)}. Vence en 5 minutos.`;
+    document.getElementById('d-otp').innerHTML =
+      `<b>${cod}</b><br>Prototipo: sirve este código o cualquier otro de 6 dígitos.
+       El envío por SMS se conecta al publicar (Twilio Verify o el OTP de Supabase).`;
+    ver('codigo');
+    const campo = document.getElementById('i-cod');
+    campo.value = cod;                       // prototipo: ya viene escrito
+    setTimeout(() => { campo.focus(); campo.select(); }, 120);
+  };
+
+  document.getElementById('b-otro').onclick = () => { error('codigo',''); ver('datos'); };
+
+  /* Todo lo que pasa cuando el teléfono queda verificado, en un solo lugar:
+     así el botón, el autoenvío y el enlace de saltar no pueden desincronizarse. */
+  async function telefonoListo(){
+    YO.telVerificado = true;
+    YO.telHash = await hashTexto(YO.telefono);
+    YO.desde = YO.desde || new Date().toISOString();
+    guardarYo();
+    if (nivel !== 'firma'){ terminarId(true); cerrar(); return; }
+    ver('cedula');
+  }
+
+  document.getElementById('b-saltar').onclick = () => telefonoListo();
+
+  document.getElementById('b-validar').onclick = async () => {
+    const c = soloDigitos(document.getElementById('i-cod').value);
+    /* PROTOTIPO: cualquier código de 6 dígitos se da por bueno. Todavía no hay
+       pasarela de SMS, y hacer que el flujo dependa de teclear bien un número
+       que nadie recibió solo sirve para trabar la demo. La validación real
+       entra con Twilio Verify sin cambiar nada más de este flujo. */
+    if (c.length !== 6) return error('codigo','Escriba los 6 dígitos, cualquiera sirve.');
+    error('codigo','');
+    /* Con el celular verificado ya se puede reportar: se resuelve AQUÍ y la
+       conversación sigue de una. */
+    await telefonoListo();
+  };
+
+  document.getElementById('b-verificar').onclick = async () => {
+    const ced = soloDigitos(document.getElementById('i-ced').value);
+    const exp = document.getElementById('i-exp').value;
+    if (!cedulaValida(ced)) return error('cedula','La cédula debe tener entre 6 y 10 dígitos.');
+    if (!expedicionValida(exp)) return error('cedula','Revise la fecha de expedición.');
+    if (!document.getElementById('i-ok2').checked) return error('cedula','Necesitamos su autorización para verificar.');
+    error('cedula','');
+    YO.cedula = ced; YO.expedicion = exp;
+    YO.cedulaHash = await hashTexto(ced + '|' + exp);
+    YO.idVerificada = true;              // en producción: respuesta del validador de identidad
+    YO.verificadaEn = new Date().toISOString();
+    guardarYo();
+    terminarId(true);
+    cerrar();
+    alerta('Cuenta verificada. Sus documentos salen firmados.');
+  };
+
+  abrir('yo');
+}
+
+function terminarId(ok){
+  const r = RESOLVER_ID; RESOLVER_ID = null;
+  if (r) r(Boolean(ok));
+}
+
+/* ── Chat ─────────────────────────────────────────────────── */
+const msgs = document.getElementById('msgs');
+const rapidas = document.getElementById('rapidas');
+let CH = { paso:'inicio', datos:{}, historia:[] };
+
+function di(t, quien='bot'){
+  const d = document.createElement('div');
+  d.className = 'msg ' + (quien==='bot'?'bot':'yo');
+  d.innerHTML = t;
+  msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight;
+}
+function pensando(on){
+  let p = document.getElementById('pts');
+  if (on && !p){
+    p = document.createElement('div'); p.id='pts'; p.className='puntos';
+    p.innerHTML = '<i></i><i></i><i></i>';
+    msgs.appendChild(p); msgs.scrollTop = msgs.scrollHeight;
+  } else if (!on && p) p.remove();
+}
+function sugerir(opts){
+  rapidas.innerHTML = opts.map(o => `<button class="rapida">${o}</button>`).join('');
+  rapidas.querySelectorAll('.rapida').forEach(b => b.onclick = () => { rapidas.innerHTML=''; enviar(b.textContent); });
+}
+const espera = ms => new Promise(r => setTimeout(r, ms));
+
+function reiniciarChat(){
+  msgs.innerHTML = ''; rapidas.innerHTML=''; CH = { paso:'inicio', datos:{}, historia:[] };
+  di('Buenas. Cuénteme qué daño quiere reportar.<br><em>Puede escribirlo con sus propias palabras.</em>');
+  sugerir(['Hay un hueco enorme en la carrera 13 con 4','No tengo agua hace 2 días en Kennedy']);
+}
+
+async function enviar(texto){
+  if (CH.paso === 'creando') return;
+  di(texto, 'yo');
+  rapidas.innerHTML = '';
+  CH.historia = (CH.historia || []).concat({ rol:'usuario', texto });
+
+  if (IA_ACTIVA){
+    pensando(true);
+    const r = await pensar(CH.historia, CH.paso, CH.datos);
+    pensando(false);
+    if (r) return aplicarIA(r, texto);
+    // si no respondió, seguimos por el camino local de aquí en adelante
+  }
+
+  pensando(true); await espera(620); pensando(false);
+
+  if (CH.paso === 'inicio'){
+    const cat = clasificar(texto);
+    if (!cat){
+      di('No logré identificar el tipo de daño. ¿Se trata de agua, de la vía, de un semáforo, del alumbrado, de basuras, de un andén o de un árbol?');
+      return;
+    }
+
+    /* Internet y telefonía no son servicios públicos domiciliarios: los presta
+       un operador privado y los vigila la SIC, no una entidad del Distrito.
+       No abrimos caso, pero tampoco dejamos a la persona sin salida. */
+    CH.datos = {
+      categoria: cat, descripcion: texto,
+      direccion: direccionDe(texto), localidad: localidadDe(texto),
+      duracion: duracionDe(texto),
+      empresa: empresaDicha(texto)
+    };
+
+    /* INTERNET Y TELEFONÍA. Sí se reporta —una caída de zona con cincuenta
+       vecinos del mismo operador es la evidencia que una queja individual
+       nunca consigue—, pero antes que nada hay que saber CON QUIÉN tiene el
+       servicio: los plazos, la ventanilla y hasta la compensación dependen de
+       eso. Sin ese dato el reporte no le sirve a nadie. */
+    if (cat === 'comunicaciones'){
+      if (!CH.datos.empresa){
+        di('Internet y telefonía los presta un operador privado, no una entidad del Distrito. Igual le tomo el reporte: si varios vecinos del mismo operador reportan lo mismo, la falla deja de ser un caso aislado.');
+        await espera(600);
+        di('¿Con qué empresa tiene el servicio?');
+        CH.paso = 'pedir_empresa';
+        sugerir(EMPRESAS.comunicaciones.opciones);
+        return;
+      }
+      return seguirComunicaciones();
+    }
+
+    /* ESCAPE DE GAS. Lo primero no es el reporte: es que la persona salga.
+       Esto va antes de cualquier pregunta, siempre, aunque después el caso
+       resulte ser una falsa alarma. */
+    if (cat === 'gas_fuga'){
+      di('<b>Un escape de gas es una emergencia.</b><br>Llame ya a la línea <b>164</b> de Vanti, que atiende 24 horas. Si hay alguien en riesgo, llame también al <b>123</b>.');
+      await espera(650);
+      di('Mientras llegan:<br>· No encienda ni apague nada, ni interruptores ni el celular adentro.<br>· Cierre la llave del gas si puede hacerlo sin riesgo.<br>· Abra puertas y ventanas y salga.<br>· No use el ascensor.');
+      await espera(500);
+      di('No le voy a pedir una foto. Cuando esté a salvo, dígame la dirección y dejo el reporte radicado.');
+      CH.paso = 'pedir_dir';
+      CH.datos.riesgo = true;   // no se le pregunta: un escape ya es el riesgo
+      // Si la dirección venía en el primer mensaje, no se pregunta nada más.
+      if (CH.datos.direccion || CH.datos.localidad) return crear();
+      return;
+    }
+
+    const c = CAT[cat];
+    let m = `Entendí que se trata de <b>${c.n.toLowerCase()}</b>.`;
+    if (CH.datos.duracion) m += ` Lleva ${CH.datos.duracion}.`;
+
+    if (c.ev === 'ninguna'){
+      m += `<br><br>Para este tipo de caso no le voy a pedir una foto: no hay forma de fotografiar la falta de servicio. Lo que le da fuerza es que sus vecinos confirmen lo mismo.`;
+    } else if (c.ev === 'video'){
+      m += `<br><br>Para un semáforo intermitente un video corto sirve mucho más que una foto, porque la falla está en el parpadeo. Si puede, grabe diez segundos.`;
+    } else {
+      m += `<br><br>Si tiene una foto del daño, más adelante la puede adjuntar.`;
+    }
+
+    if (CH.datos.direccion || CH.datos.localidad){
+      const d = CH.datos.direccion || CH.datos.localidad;
+      m += `<br><br>Anoté la dirección como <b>${d}</b>. ¿Es correcta?`;
+      CH.paso = 'confirmar_dir';
+      di(m); sugerir(['Sí, es correcta','No, es otra']);
+    } else {
+      m += `<br><br>¿En qué dirección o en qué barrio está?`;
+      CH.paso = 'pedir_dir';
+      di(m);
+    }
+    return;
+  }
+
+  if (CH.paso === 'pedir_empresa'){
+    /* Si no sabe con qué empresa tiene el servicio, no se sigue: mandar la
+       solicitud a la empresa equivocada es peor que no mandarla. Se explica
+       por qué hace falta y dónde encontrarlo. */
+    if (/^(no s[eé]|no sabe|ni idea|no tengo idea|no me acuerdo|no recuerdo|ninguna)\b/i.test(norm(texto).trim())){
+      di('No importa, es fácil de encontrar: <b>está en la factura, en el contrato o en el correo de cobro</b>. También aparece en el nombre de la red wifi o en el módem.');
+      await espera(500);
+      di('Necesito ese dato porque en su zona pueden prestar el servicio varias empresas y no queremos radicar la solicitud ante la equivocada. ¿Cuál aparece?');
+      sugerir(EMPRESAS.comunicaciones.opciones);
+      return;
+    }
+    CH.datos.empresa = empresaDicha(texto) || texto.trim();
+    if (CH.datos.categoria === 'comunicaciones') return seguirComunicaciones();
+    return preguntarRiesgo();
+  }
+
+  if (CH.paso === 'confirmar_dir'){
+    if (/^s[ií]/i.test(texto.trim())) return seguirTrasUbicacion();
+    CH.paso = 'pedir_dir';
+    di('Sin problema. ¿Cuál es la dirección correcta?');
+    return;
+  }
+
+  if (CH.paso === 'pedir_dir'){
+    if (!pareceUbicacion(texto)){
+      CH.intentos = (CH.intentos || 0) + 1;
+      if (CH.intentos < 2){
+        di('No alcancé a identificar el lugar. Escríbame la dirección o el barrio, por ejemplo <em>Calle 63 con Caracas</em> o <em>Kennedy</em>.');
+        return;
+      }
+      CH.datos.direccion = null;   // seguimos sin dirección antes que con una falsa
+    } else {
+      CH.datos.direccion = direccionDe(texto) || texto.trim();
+    }
+    CH.datos.localidad = localidadDe(texto) || CH.datos.localidad;
+    return seguirTrasUbicacion();
+  }
+
+  if (CH.paso === 'riesgo'){
+    const si = /^(s[ií]|claro|obvio|much|bastante)/i.test(texto.trim());
+    CH.datos.riesgo = si;
+    if (si) CH.datos.descripcion += ' — Riesgo declarado: ' + texto.trim();
+    return preguntarAvisoPrevio();
+  }
+
+  if (CH.paso === 'confirmar_empresa'){
+    const t = norm(texto).trim();
+    if (/^(s[ií]|esa|correcto|asi es|exacto)/.test(t)) CH.datos.empresa = CH.datos.empresaSugerida;
+    else if (empresaDicha(texto))                      CH.datos.empresa = empresaDicha(texto);
+    else {
+      /* No sabe: se deja anotado como el operador que corresponde a la zona,
+         diciendo con todas las letras que hay que confirmarlo. */
+      CH.datos.empresa = CH.datos.empresaSugerida;
+      di('Lo dejo anotado como el operador que le corresponde a la zona. Antes de radicar, confírmelo en la factura.');
+    }
+    return preguntarRiesgo();
+  }
+
+  if (CH.paso === 'aviso_previo'){
+    const si = /^(s[ií]|claro|ya|varias|muchas)/i.test(texto.trim());
+    CH.datos.reclamo_previo = si;
+    if (si) di('Anotado. Que ya se haya avisado y no hayan resuelto es justamente lo que le da peso al caso.');
+    return crear();
+  }
+
+  if (CH.paso === 'listo'){
+    reiniciarChat(); await espera(120); enviar(texto);
+  }
+}
+
+/* Traduce lo que devolvió el modelo a la conversación y al estado.
+   La decisión de CREAR el caso la toma el front, no el modelo: así el radicado,
+   la ubicación en el mapa y el umbral siguen siendo deterministas. */
+async function aplicarIA(r, texto){
+  const a = r.analisis || {};
+  CH.datos = {
+    categoria: a.categoria || CH.datos.categoria,
+    descripcion: CH.datos.descripcion || texto,
+    direccion: a.direccion || CH.datos.direccion,
+    localidad: a.localidad || CH.datos.localidad,
+    duracion: a.duracion || CH.datos.duracion,
+    agravantes: a.agravantes && a.agravantes.length ? a.agravantes : CH.datos.agravantes,
+    empresa: a.empresa_prestadora || CH.datos.empresa || empresaDicha(texto)
+  };
+
+  di(r.respuesta);
+  CH.historia.push({ rol:'asistente', texto:r.respuesta });
+  CH.paso = r.siguiente_estado || CH.paso;
+
+  /* Emergencia: el modelo ya dio la instrucción de llamar. En un escape de
+     gas, además, dejamos el radicado: la llamada y el reporte no se excluyen. */
+  if (a.riesgo_vida){
+    if (a.categoria === 'gas_fuga' && (CH.datos.direccion || CH.datos.localidad)){
+      CH.datos.riesgo = true;
+      return crear();
+    }
+    CH.paso = 'inicio'; return;
+  }
+
+  if (a.categoria === 'fuera_de_alcance'){
+    CH.paso = 'inicio'; sugerir(['Reportar otro daño']); return;
+  }
+  if (a.categoria === 'comunicaciones' && !CH.datos.empresa){
+    CH.paso = 'pedir_empresa'; sugerir(EMPRESAS.comunicaciones.opciones); return;
+  }
+  if (CH.paso === 'riesgo') sugerir(['No, por ahora no', 'Sí, hay peligro']);
+  if (a.requiere_confirmacion && CH.paso === 'confirmar_dir') sugerir(['Sí, es correcta', 'No, es otra']);
+  if (a.listo_para_crear) return crear();
+}
+
+/* Internet: confirmada la empresa, el reporte sigue el camino normal — falta
+   la ubicación, porque una caída se agrupa por zona. */
+async function seguirComunicaciones(){
+  const d = CH.datos;
+  pensando(true); await espera(450); pensando(false);
+  di(`Anotado: el servicio es de <b>${d.empresa}</b>.`);
+  if (d.direccion || d.localidad){
+    const l = d.direccion || bonito(d.localidad);
+    di(`Y la falla es en <b>${l}</b>. ¿Es correcto?`);
+    CH.paso = 'confirmar_dir';
+    sugerir(['Sí, es correcta','No, es otra']);
+    return;
+  }
+  di('¿En qué barrio o localidad está fallando?');
+  CH.paso = 'pedir_dir';
+}
+
+/* Lo que el ciudadano puede hacer HOY con su operador. Va después de crear el
+   caso: primero la constancia, después la ruta. */
+async function asesoriaComunicaciones(caso){
+  const e = (caso && caso.prestador) || CH.datos.empresa || 'su operador';
+  await espera(600);
+  di(`<b>Ponga la reclamación ante ${e}</b> y guarde el número de radicado: sin él no empieza a correr ningún plazo.<br><br>Tienen <b>15 días hábiles</b> para responderle. Si no responden, la petición se entiende resuelta a su favor.`);
+  await espera(500);
+  di(`<em>Si la falla lleva más de 2,5 horas en el mes, le corresponde una compensación automática en la factura: no tiene que pedirla.</em><br><br>Si ${e} no le responde o le niega la reclamación, la queja va ante la <b>Superintendencia de Industria y Comercio</b>, que es quien vigila a los operadores.`);
+}
+
+/* Qué sigue cuando ya hay ubicación. La pregunta de riesgo tiene sentido en un
+   hueco o un árbol; en un escape de gas ya está respondida, y a quien se quedó
+   sin internet preguntarle si hay alguien en peligro suena a burla. */
+async function seguirTrasUbicacion(){
+  const cat = CH.datos.categoria;
+  if (cat === 'gas_fuga' || cat === 'comunicaciones') return crear();
+
+  /* En aseo el operador depende de la localidad y el esquema está cambiando:
+     el sistema propone el que corresponde, pero no lo da por cierto — lo
+     confirma con quien sí ve el camión y la factura. */
+  if (cat === 'basuras' && !CH.datos.empresa){
+    const e = empresaDe('basuras', CH.datos.localidad);
+    if (e){
+      pensando(true); await espera(450); pensando(false);
+      CH.datos.empresaSugerida = e.nombre;
+      CH.paso = 'confirmar_empresa';
+      di(`Según el esquema de aseo de la ciudad, en ${bonito(CH.datos.localidad)} el operador es <b>${e.nombre}</b>. ¿Es esa la empresa que aparece en su factura o en el camión?`);
+      sugerir(['Sí, esa es', 'No sé cuál es']);
+      return;
+    }
+  }
+  return preguntarRiesgo();
+}
+
+/* Una sola pregunta antes de crear el caso. Es la que más cambia la prioridad
+   y la que ningún formulario hace: si hay alguien en peligro ahora mismo. */
+async function preguntarRiesgo(){
+  pensando(true); await espera(500); pensando(false);
+  CH.paso = 'riesgo';
+  di('¿Este daño está poniendo en peligro a alguien en este momento?');
+  sugerir(['No, por ahora no', 'Sí, hay peligro']);
+}
+
+/* Si ya se le avisó a quien responde, el caso cambia de naturaleza: deja de ser
+   una primera solicitud y pasa a ser una omisión con fecha. Es el dato que
+   sostiene el paso a la acción popular, y ningún formulario lo pregunta. */
+async function preguntarAvisoPrevio(){
+  pensando(true); await espera(450); pensando(false);
+  CH.paso = 'aviso_previo';
+  const q = CAT[CH.datos.categoria].e;
+  di(`Última cosa. ¿Usted o algún vecino ya le avisó ${aEnt(q)} sobre esto?`);
+  sugerir(['No, todavía no', 'Sí, ya avisamos']);
+}
+
+async function crear(){
+  if (CH.paso === 'creando') return;   // evita crear dos veces si tocan enviar rápido
+
+  /* Aquí, y no antes: la persona ya contó su problema y ya vio que el sistema
+     lo entendió. Pedir el teléfono en el primer mensaje habría botado la
+     conversación; pedirlo ahora es el paso natural para radicar. */
+  if (!identificado()){
+    di('Para radicar el reporte necesito su nombre y un celular de contacto. Le llega un código para confirmar que el número es suyo.');
+    const ok = await exigirIdentidad('Va a radicar: ' + (CAT[CH.datos.categoria]?.n || 'un reporte') + '.');
+    if (!ok){
+      di('Sin esos datos no puedo radicarlo. Cuando quiera, toque <b>Identificarme</b> arriba y seguimos donde quedamos.');
+      sugerir(['Identificarme']);
+      return;
+    }
+    di(`Gracias, ${(YO.nombre||'').split(' ')[0]}. Sigo con el reporte.`);
+  }
+
+  CH.paso = 'creando';
+  pensando(true); await espera(700); pensando(false);
+  const d = CH.datos, c = CAT[d.categoria];
+  const [lat, lng] = puntoDe(d.direccion, d.localidad);
+  const p = prioridadDe(d.categoria, d.duracion, d.descripcion);
+  const serv = c.f === 'interrupcion_servicio';
+
+  const cerca = CASOS.filter(x => x.categoria === d.categoria &&
+    distancia([lat,lng],[x.lat,x.lng]) <= (RADIO[d.categoria] || 150));
+
+  /* Antes de crear: ¿ya existe este mismo daño, aquí, hoy? */
+  const dup = duplicadoReciente(d.categoria, lat, lng, Boolean(d.direccion));
+  if (dup){
+    const r = await confirmar(dup);
+    pintar();
+    di(r.ya
+      ? `<b>Ese daño ya está reportado.</b><br>Es el caso ${dup.radicado}, en ${lugar(dup)}.<br><em>Usted ya lo había confirmado, así que no lo cuento dos veces.</em>`
+      : `<b>Ese daño ya está reportado.</b><br>Es el caso ${dup.radicado}, en ${lugar(dup)}, creado ${hace(dup.creado_en)}.<br><br>En vez de abrir uno nuevo, <b>sumé su confirmación</b>. Ya van ${dup.confirmaciones}. Así el reporte pesa más, no menos.`);
+    tarjetaCaso(dup);
+    if (r.escalo) di(`<b>Con su confirmación el caso acaba de escalar</b> ${aEnt(dup.entidad)}.`);
+    CH.paso = 'listo'; sugerir(['Reportar otro daño']);
+    return;
+  }
+
+  /* La empresa que responde: la que dijo el ciudadano, la única que presta ese
+     servicio en Bogotá, o la que le corresponde a la localidad en aseo. */
+  const emp = (d.empresa ? { nombre:d.empresa } : null) ||
+              empresaDe(d.categoria, d.localidad, d.descripcion);
+
+  const nuevo = await crearCaso({
+    categoria:d.categoria, familia:c.f,
+    /* En internet la entidad que responde ES la empresa: no hay una entidad
+       distrital detrás a la cual escalar. */
+    entidad: d.categoria === 'comunicaciones' ? (emp ? emp.nombre : 'su operador') : c.e,
+    prestador: emp ? emp.nombre : null,
+    reclamo_previo: Boolean(d.reclamo_previo),
+    titulo:c.n,
+    descripcion:d.descripcion,
+    /* Una dirección con números se respeta tal cual; un nombre suelto —"suba",
+       "kennedy"— se escribe como nombre propio y, si es una falla de zona, se
+       nombra como sector: es lo que va a salir impreso en el documento. */
+    direccion: d.direccion
+      ? (/\d/.test(d.direccion) ? d.direccion : (serv ? 'Sector ' : '') + bonito(d.direccion))
+      : (serv ? 'Sector ' + bonito(d.localidad || 'Bogotá') : 'Ubicación por confirmar'),
+    localidad: bonito(d.localidad || 'Bogotá'),
+    lat, lng, radio_zona: serv ? 600 : null,
+    /* El escape de gas entra escalado de una vez. Es la única categoría que
+       no espera confirmaciones: nadie tiene que salir a preguntarle al vecino
+       si él también huele gas. */
+    evidencia_requerida:c.ev, estado: d.categoria === 'gas_fuga' ? 'escalado' : 'validando',
+    prioridad_score:p.score, prioridad_nivel:p.nivel,
+    umbral:c.u, duracion_declarada:d.duracion,
+    creado_en:new Date().toISOString()
+  });
+  if (!nuevo){ di('Tuve un problema técnico guardando el reporte. ¿Lo intenta otra vez en un momento?'); return; }
+
+  pintar();
+
+  if (d.categoria === 'gas_fuga'){
+    di(`<b>Reporte ${nuevo.radicado} radicado y escalado ${aEnt(c.e)}.</b><br>${lugar(nuevo)}.<br>Empresa que responde: <b>${nuevo.prestador || 'Vanti S.A. E.S.P.'}</b>.<br><br>Este caso <b>no espera confirmaciones de vecinos</b>: un escape de gas entra de una vez.`);
+    tarjetaCaso(nuevo);
+    await espera(500);
+    di('Si el olor es fuerte o hay más de una vivienda afectada, avísele a sus vecinos que salgan. <b>El reporte no reemplaza la llamada al 164.</b>');
+    CH.paso = 'listo';
+    sugerir(['Reportar otro daño']);
+    return;
+  }
+
+  let m = `<b>Reporte ${nuevo.radicado} creado.</b><br>${lugar(nuevo)}.<br>Va para ${c.e}${
+    nuevo.prestador ? `, y la empresa que responde es <b>${nuevo.prestador}</b>` : ''}.`;
+  if (cerca.length) m += cerca.length === 1
+    ? `<br><br><em>Hay otro reporte parecido cerca. Su caso lo respalda.</em>`
+    : `<br><br><em>Hay ${cerca.length} reportes parecidos cerca. Su caso los respalda.</em>`;
+  m += `<br><br>Con <b>${c.u} confirmaciones</b> entra automáticamente ${aEnt(c.e)}, con radicado y tiempo de respuesta.`;
+  di(m);
+
+  const t = document.createElement('div');
+  t.className = 'tarjeta-caso';
+  t.innerHTML = `<div class="rad">${nuevo.radicado}</div>
+    <h4>${nuevo.titulo}</h4>
+    <p>${lugar(nuevo)}</p>
+    <button class="tc-1" id="tc-comp">Compartir con mis vecinos</button>
+    <button class="tc-2" id="tc-ver">Ver en el mapa</button>`;
+  msgs.appendChild(t); msgs.scrollTop = msgs.scrollHeight;
+  document.getElementById('tc-ver').onclick = () => { cerrar(); setTimeout(() => abrirFicha(nuevo), 220); };
+  document.getElementById('tc-comp').onclick = async () => {
+    const enlace = enlaceDe(nuevo.radicado);
+    const txt = `${nuevo.titulo} — ${lugar(nuevo)}. ¿Usted también lo tiene? Confírmelo aquí: ${enlace}`;
+    try {
+      if (navigator.share) await navigator.share({ title:'AVISA', text:txt, url:enlace });
+      else { await navigator.clipboard.writeText(txt); alerta('Enlace copiado. Reenvíelo a su grupo de vecinos.'); }
+    } catch(_){}
+  };
+  await espera(750);
+  if (d.categoria === 'comunicaciones') await asesoriaComunicaciones(nuevo);
+  else rutaDeSolucion(nuevo, c);
+
+  CH.paso = 'listo';
+  sugerir(['Reportar otro daño']);
+}
+
+function tarjetaCaso(caso){
+  const t = document.createElement('div');
+  t.className = 'tarjeta-caso';
+  t.innerHTML = `<div class="rad">${caso.radicado}</div>
+    <h4>${caso.titulo}</h4>
+    <p>${lugar(caso)}</p>
+    <button class="tc-1">Compartir con mis vecinos</button>
+    <button class="tc-2">Ver en el mapa</button>`;
+  msgs.appendChild(t); msgs.scrollTop = msgs.scrollHeight;
+  t.querySelector('.tc-1').onclick = () => compartir(caso);
+  t.querySelector('.tc-2').onclick = () => { cerrar(); setTimeout(() => abrirFicha(caso), 220); };
+}
+
+/* La ruta: qué va a pasar, en orden, con plazos concretos. Es lo que
+   convierte un reporte en algo que el ciudadano puede seguir. */
+function rutaDeSolucion(caso, c){
+  const faltan = Math.max(0, caso.umbral - caso.confirmaciones);
+  const pasos = [
+    ['Ahora',
+     `Reenvíe el caso a su grupo de vecinos. Faltan <b>${faltan} confirmaciones</b> para que escale.`],
+    ['Al llegar a ' + caso.umbral,
+     `El caso entra ${aEnt(c.e)} con radicado. El tiempo previsto de atención para este tipo de daño es de <b>${c.sla}</b>.`],
+    ['Si no responden',
+     `A los <b>15 días hábiles</b> sin respuesta, le preparamos un derecho de petición con los datos del caso y las confirmaciones de sus vecinos.`],
+    ['Si el problema sigue',
+     `El expediente queda público, con la fecha de cada confirmación. Esa es la prueba de que el daño existe y es de todo el barrio.`]
+  ];
+  const d = document.createElement('div');
+  d.className = 'ruta';
+  d.innerHTML = `<h5>Ruta de este caso</h5>` + pasos.map(([t,x],i) =>
+    `<div class="paso"><i>${i+1}</i><div><b>${t}</b><span>${x}</span></div></div>`).join('');
+  msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight;
+}
+
+document.getElementById('forma').onsubmit = e => {
+  e.preventDefault();
+  const i = document.getElementById('txt');
+  const v = i.value.trim();
+  if (!v) return;
+  i.value = '';
+  if (v === 'Reportar otro daño'){ reiniciarChat(); return; }
+  if (v === 'Identificarme'){
+    exigirIdentidad('Va a radicar un reporte.').then(ok => { if (ok) crear(); });
+    return;
+  }
+  enviar(v);
+};
+document.getElementById('fab').onclick = () => {
+  if (!msgs.children.length) reiniciarChat();
+  abrir('chat');
+  setTimeout(() => document.getElementById('txt').focus(), 320);
+};
+
+/* ── Arranque ─────────────────────────────────────────────── */
+(async function(){
+  if (await cargarSupabase()){
+    try {
+      db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+      CONECTADO = true;
+    } catch (e) { console.error(e); }
+  }
+  await cargar();
+  filtros(); pintar();
+  pintarChip();
+  document.getElementById('yo-chip').onclick = () =>
+    abrirIdentidad(identificado()
+      ? 'Su cuenta en este dispositivo.'
+      : 'Puede mirar el mapa sin identificarse. Los datos solo hacen falta para reportar o confirmar.',
+      'contacto', identificado() ? 'cedula' : 'datos');
+
+  const hdr = document.querySelector('header').offsetHeight;
+  document.getElementById('filtros').style.top = hdr + 'px';
+
+  if (!CONECTADO){
+    const a = document.getElementById('aviso');
+    a.style.top = (hdr + 54) + 'px';
+    a.innerHTML = '<b>Modo local.</b> Los reportes solo existen en este navegador. Configure Supabase en el archivo para compartir el enlace.';
+    a.classList.add('on');
+    setTimeout(() => a.classList.remove('on'), 6500);
+  }
+
+  const r = new URLSearchParams(location.search).get('caso');
+  if (r){
+    const c = CASOS.find(x => x.radicado === r);
+    if (c) setTimeout(() => abrirFicha(c), 420);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+# Cabeceras de seguridad y caché para Netlify.
+# Sin Content-Security-Policy a propósito: el mapa carga las teselas de CARTO y
+# el cliente de Supabase desde jsDelivr, y una CSP mal puesta rompe la demo en
+# silencio. Cuando el dominio esté fijo, se agrega con esas dos fuentes en la
+# lista blanca.
+
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(self), interest-cohort=()
+
+# La app entera vive en un archivo: nunca se cachea, para que un cambio se vea
+# apenas se vuelve a publicar.
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/icono-*.png
+  Cache-Control: public, max-age=604800
